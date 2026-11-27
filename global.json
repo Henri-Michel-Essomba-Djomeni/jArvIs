@@ -1,6 +1,0 @@
-{
-  "sdk": {
-    "rollForward": "latestFeature",
-    "version": "11.0.100"
-  }
-}
