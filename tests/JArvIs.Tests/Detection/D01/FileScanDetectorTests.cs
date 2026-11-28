@@ -4,6 +4,7 @@ using JArvIs.Core.Models;
 using JArvIs.Core.Paths;
 using JArvIs.Detection.D01;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Heuristics;
 using JArvIs.Detection.D01.Rules;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.Logging;
@@ -217,7 +218,8 @@ public sealed class FileScanDetectorTests : IDisposable
         File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), $"{abcHash};Collision\n");
 
         var spyEngine = new SpyRuleEngine();
-        var detector = CreateDetector(ruleEngine: spyEngine);
+        var spyAuthenticode = new FakeAuthenticodeVerifier(new SignatureInfo(false, null));
+        var detector = CreateDetector(ruleEngine: spyEngine, authenticodeVerifier: spyAuthenticode);
         var evt = MakeEvent("ScanRequested", path: file);
 
         var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
@@ -229,6 +231,8 @@ public sealed class FileScanDetectorTests : IDisposable
 
         // Le moteur de règles NE DOIT PAS être appelé pour un fichier en whitelist
         Assert.Equal(0, spyEngine.ScanFileCalls);
+        // Authenticode NE DOIT PAS être appelé non plus
+        Assert.Equal(0, spyAuthenticode.VerifyCalls);
     }
 
     // ── Détection EICAR (Hash + Règle) ──────────────────────────────────
@@ -273,8 +277,6 @@ public sealed class FileScanDetectorTests : IDisposable
 
         var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
 
-        Assert.Equal(2, result.Count);
-
         var hashFinding = Assert.Single(result, f => f.RuleId == "D01-HASH-KNOWN-BAD");
         Assert.Equal(Severity.Critical, hashFinding.Severity);
         Assert.Equal(1.0, hashFinding.Confidence);
@@ -284,6 +286,11 @@ public sealed class FileScanDetectorTests : IDisposable
         Assert.Equal(Severity.Critical, ruleFinding.Severity);
         Assert.Equal(0.95, ruleFinding.Confidence);
         Assert.Contains("Règle D01-RULE-EICAR", ruleFinding.Summary);
+
+        // Pas d'autres findings hors emplacement temporaire éventuel (%TEMP% sous AppData\Local\Temp)
+        Assert.All(result, f => Assert.True(
+            f.RuleId is "D01-HASH-KNOWN-BAD" or "D01-RULE-EICAR" or "D01-HEUR-RISKY-LOCATION",
+            $"Finding inattendu : {f.RuleId}"));
     }
 
     // ── Délai de grâce 5 minutes & robustesse ───────────────────────────
@@ -302,7 +309,7 @@ public sealed class FileScanDetectorTests : IDisposable
         var detector = CreateDetector(timeProvider: clock);
 
         var first = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
-        Assert.Single(first);
+        Assert.Contains(first, f => f.RuleId == "D01-HASH-KNOWN-BAD");
 
         clock.Advance(TimeSpan.FromMinutes(4));
         var withinCooldown = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
@@ -310,7 +317,7 @@ public sealed class FileScanDetectorTests : IDisposable
 
         clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
         var afterCooldown = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
-        Assert.Single(afterCooldown);
+        Assert.Contains(afterCooldown, f => f.RuleId == "D01-HASH-KNOWN-BAD");
     }
 
     [Fact]
@@ -330,6 +337,9 @@ public sealed class FileScanDetectorTests : IDisposable
             whitelist,
             knownBad,
             ruleEngine,
+            new PeAnalyzer(NullLogger<PeAnalyzer>.Instance),
+            new FakeAuthenticodeVerifier(new SignatureInfo(false, null)),
+            new FakeMotwReader(false),
             logger);
         _disposables.Add(detector);
 
@@ -339,10 +349,187 @@ public sealed class FileScanDetectorTests : IDisposable
         Assert.Contains(logger.Messages, m => m.Contains("Erreur inattendue", StringComparison.OrdinalIgnoreCase));
     }
 
+    // ── Heuristiques T14 : signature Authenticode ───────────────────────
+
+    [Fact]
+    public async Task AnalyzeAsync_MsSigned_ProducesTrustMsSigned_NotUnsigned()
+    {
+        // Copier une vraie DLL PE pour que StartsWithMz renvoie true
+        var runtimeDll = typeof(object).Assembly.Location;
+        var file = Path.Combine(_tempDir, "ms_signed.dll");
+        File.Copy(runtimeDll, file);
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var authenticode = new FakeAuthenticodeVerifier(new SignatureInfo(true, "Microsoft"));
+        var detector = CreateDetector(authenticodeVerifier: authenticode);
+        var evt = MakeEvent("ScanRequested", path: file);
+
+        var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
+
+        Assert.Contains(result, f => f.RuleId == "D01-TRUST-MS-SIGNED");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-UNSIGNED");
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_UnsignedPe_ProducesUnsigned()
+    {
+        var runtimeDll = typeof(object).Assembly.Location;
+        var file = Path.Combine(_tempDir, "unsigned.dll");
+        File.Copy(runtimeDll, file);
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var authenticode = new FakeAuthenticodeVerifier(new SignatureInfo(false, null));
+        var detector = CreateDetector(authenticodeVerifier: authenticode);
+        var evt = MakeEvent("ScanRequested", path: file);
+
+        var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
+
+        Assert.Contains(result, f => f.RuleId == "D01-HEUR-UNSIGNED");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-TRUST-MS-SIGNED");
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_SignedByOtherPublisher_NeitherMsSignedNorUnsigned()
+    {
+        var runtimeDll = typeof(object).Assembly.Location;
+        var file = Path.Combine(_tempDir, "other_signed.dll");
+        File.Copy(runtimeDll, file);
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var authenticode = new FakeAuthenticodeVerifier(new SignatureInfo(true, "Contoso Ltd"));
+        var detector = CreateDetector(authenticodeVerifier: authenticode);
+        var evt = MakeEvent("ScanRequested", path: file);
+
+        var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
+
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-TRUST-MS-SIGNED");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-UNSIGNED");
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_NonPeFile_NoPeAnalysisNorSignatureCheck()
+    {
+        var file = Path.Combine(_tempDir, "script.bat");
+        // Contient 3 chaînes d'API suspectes mais n'est pas un PE : PeAnalyzer ne doit pas s'exécuter
+        await File.WriteAllTextAsync(file, "VirtualAllocEx WriteProcessMemory CreateRemoteThread");
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var authenticode = new FakeAuthenticodeVerifier(new SignatureInfo(false, null));
+        var detector = CreateDetector(authenticodeVerifier: authenticode);
+        var evt = MakeEvent("ScanRequested", path: file);
+
+        var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
+
+        // Pas de PE → pas de UNSIGNED, pas de MS-SIGNED, pas de PE findings
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-UNSIGNED");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-TRUST-MS-SIGNED");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-HIGH-ENTROPY");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-PACKER");
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-SUSPICIOUS-APIS");
+        Assert.Equal(0, authenticode.VerifyCalls);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_TruncatedMzFile_NotValidPe_SkipsSignatureCheck()
+    {
+        var file = Path.Combine(_tempDir, "fake_mz.exe");
+        await File.WriteAllTextAsync(file, "MZ not a valid PE file");
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var authenticode = new FakeAuthenticodeVerifier(new SignatureInfo(false, null));
+        var detector = CreateDetector(authenticodeVerifier: authenticode);
+        var evt = MakeEvent("ScanRequested", path: file);
+
+        var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
+
+        Assert.DoesNotContain(result, f => f.RuleId == "D01-HEUR-UNSIGNED");
+        Assert.Equal(0, authenticode.VerifyCalls);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_FromInternetAndRiskyLocation_ProducesBothLowFindings()
+    {
+        var downloadsDir = Path.Combine(_tempDir, "Downloads");
+        Directory.CreateDirectory(downloadsDir);
+        var file = Path.Combine(downloadsDir, "payload.ps1");
+        await File.WriteAllTextAsync(file, "Write-Host 'hello'");
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var detector = CreateDetector(motwReader: new FakeMotwReader(true));
+        var result = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
+
+        Assert.Contains(result, f => f.RuleId == "D01-HEUR-FROM-INTERNET" && f.Severity == Severity.Low && f.Confidence == 0.3);
+        Assert.Contains(result, f => f.RuleId == "D01-HEUR-RISKY-LOCATION" && f.Severity == Severity.Low && f.Confidence == 0.3);
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_MoreThanTenFindings_TruncatesKeepingHighestSeverity()
+    {
+        var file = Path.Combine(_tempDir, "many_rules.exe");
+        await File.WriteAllBytesAsync(file, Encoding.UTF8.GetBytes("MATCH-ALL-RULES"));
+
+        var rulesD01 = Path.Combine(_rulesDir, "d01");
+        Directory.CreateDirectory(rulesD01);
+
+        // Créer 10 règles Info et 2 règles High
+        for (var i = 0; i < 10; i++)
+        {
+            File.WriteAllText(Path.Combine(rulesD01, $"info_{i:D2}.jvrule.json"), $$"""
+            {
+              "id": "D01-TEST-INFO-{{i:D2}}",
+              "description": "Info {{i}}",
+              "severity": "Info",
+              "match": "all",
+              "patterns": [ { "type": "ascii", "value": "MATCH-ALL-RULES" } ]
+            }
+            """);
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            File.WriteAllText(Path.Combine(rulesD01, $"high_{i:D2}.jvrule.json"), $$"""
+            {
+              "id": "D01-TEST-HIGH-{{i:D2}}",
+              "description": "High {{i}}",
+              "severity": "High",
+              "match": "all",
+              "patterns": [ { "type": "ascii", "value": "MATCH-ALL-RULES" } ]
+            }
+            """);
+        }
+
+        File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), "");
+
+        var engine = new SimpleRuleEngine(NullLogger<SimpleRuleEngine>.Instance);
+        engine.LoadRules(rulesD01);
+
+        var detector = CreateDetector(ruleEngine: engine, motwReader: new FakeMotwReader(true));
+        var result = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
+
+        Assert.Equal(10, result.Count);
+        Assert.Contains(result, f => f.RuleId == "D01-TEST-HIGH-00");
+        Assert.Contains(result, f => f.RuleId == "D01-TEST-HIGH-01");
+        Assert.Contains(result, f => f.RuleId == "D01-HEUR-FROM-INTERNET");
+    }
+
     // ── Utilitaires ────────────────────────────────────────────────────
 
     private FileScanDetector CreateDetector(
         IRuleEngine? ruleEngine = null,
+        IAuthenticodeVerifier? authenticodeVerifier = null,
+        IMotwReader? motwReader = null,
         Func<string, long>? fileLengthProvider = null,
         TimeProvider? timeProvider = null,
         ILogger<FileScanDetector>? logger = null)
@@ -350,11 +537,17 @@ public sealed class FileScanDetectorTests : IDisposable
         var whitelist = new InMemoryWhitelist(_paths, NullLogger<InMemoryWhitelist>.Instance);
         var knownBad = new KnownBadHashStore(_paths, NullLogger<KnownBadHashStore>.Instance);
         var engine = ruleEngine ?? new SimpleRuleEngine(NullLogger<SimpleRuleEngine>.Instance);
+        var peAnalyzer = new PeAnalyzer(NullLogger<PeAnalyzer>.Instance);
+        var authVerifier = authenticodeVerifier ?? new FakeAuthenticodeVerifier(new SignatureInfo(false, null));
+        var motw = motwReader ?? new FakeMotwReader(false);
         var detector = new FileScanDetector(
             _hashService,
             whitelist,
             knownBad,
             engine,
+            peAnalyzer,
+            authVerifier,
+            motw,
             logger ?? NullLogger<FileScanDetector>.Instance,
             fileLengthProvider,
             timeProvider);
@@ -408,6 +601,27 @@ public sealed class FileScanDetectorTests : IDisposable
             return [];
         }
         public IReadOnlyList<RuleMatch> ScanBytes(ReadOnlyMemory<byte> data) => [];
+    }
+
+    internal sealed class FakeAuthenticodeVerifier : IAuthenticodeVerifier
+    {
+        private readonly SignatureInfo _result;
+        public int VerifyCalls;
+
+        public FakeAuthenticodeVerifier(SignatureInfo result) => _result = result;
+
+        public SignatureInfo Verify(string filePath)
+        {
+            Interlocked.Increment(ref VerifyCalls);
+            return _result;
+        }
+    }
+
+    internal sealed class FakeMotwReader : IMotwReader
+    {
+        private readonly bool _result;
+        public FakeMotwReader(bool result) => _result = result;
+        public bool IsFromInternet(string filePath) => _result;
     }
 
     private sealed class AdjustableTimeProvider : TimeProvider

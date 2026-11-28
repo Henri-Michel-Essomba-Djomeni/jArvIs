@@ -3,12 +3,13 @@ using System.Collections.Frozen;
 using JArvIs.Core.Contracts;
 using JArvIs.Core.Models;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Heuristics;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.Logging;
 
 namespace JArvIs.Detection.D01;
 
-/// <summary>Détecteur D01 — Analyse de fichiers (hash et moteur de règles).</summary>
+/// <summary>Détecteur D01 — Analyse de fichiers (hash, moteur de règles, heuristiques PE).</summary>
 public sealed class FileScanDetector : IDetector, IDisposable
 {
     private const long MaxFileSize = 200L * 1024 * 1024; // 200 Mo
@@ -28,6 +29,9 @@ public sealed class FileScanDetector : IDetector, IDisposable
     private readonly IWhitelist _whitelist;
     private readonly KnownBadHashStore _knownBad;
     private readonly IRuleEngine _ruleEngine;
+    private readonly PeAnalyzer _peAnalyzer;
+    private readonly IAuthenticodeVerifier _authenticodeVerifier;
+    private readonly IMotwReader _motwReader;
     private readonly ILogger<FileScanDetector> _logger;
     private readonly Func<string, long>? _fileLengthProvider;
     private readonly TimeProvider _timeProvider;
@@ -44,6 +48,9 @@ public sealed class FileScanDetector : IDetector, IDisposable
         IWhitelist whitelist,
         KnownBadHashStore knownBad,
         IRuleEngine ruleEngine,
+        PeAnalyzer peAnalyzer,
+        IAuthenticodeVerifier authenticodeVerifier,
+        IMotwReader motwReader,
         ILogger<FileScanDetector> logger,
         Func<string, long>? fileLengthProvider = null,
         TimeProvider? timeProvider = null)
@@ -52,6 +59,9 @@ public sealed class FileScanDetector : IDetector, IDisposable
         _whitelist = whitelist;
         _knownBad = knownBad;
         _ruleEngine = ruleEngine;
+        _peAnalyzer = peAnalyzer;
+        _authenticodeVerifier = authenticodeVerifier;
+        _motwReader = motwReader;
         _logger = logger;
         _fileLengthProvider = fileLengthProvider;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -147,7 +157,7 @@ public sealed class FileScanDetector : IDetector, IDisposable
 
                 var findings = new List<Finding>();
 
-                // Étape 4 : vérifier la liste blanche (court-circuite known_bad et le moteur de règles)
+                // Étape 4 : vérifier la liste blanche (court-circuite tout le reste)
                 if (_whitelist.Contains(hash))
                 {
                     findings.Add(new Finding(
@@ -180,9 +190,6 @@ public sealed class FileScanDetector : IDetector, IDisposable
                 var ruleMatches = _ruleEngine.ScanFile(fullPath);
                 foreach (var match in ruleMatches)
                 {
-                    if (findings.Count >= MaxFindings)
-                        break;
-
                     findings.Add(new Finding(
                         Guid.NewGuid(),
                         securityEvent.Id,
@@ -190,6 +197,61 @@ public sealed class FileScanDetector : IDetector, IDisposable
                         match.Severity,
                         RuleMatchConfidence,
                         $"Règle {match.RuleId} : {match.Description}"));
+                }
+
+                // Étape 7 : si le fichier commence par "MZ" et se lit comme un PE,
+                // lancer PeAnalyzer puis AuthenticodeVerifier
+                if (_peAnalyzer.TryAnalyze(fullPath, securityEvent.Id, out var peFindings))
+                {
+                    findings.AddRange(peFindings);
+
+                    var sig = _authenticodeVerifier.Verify(fullPath);
+                    if (sig.IsValid && string.Equals(sig.Publisher, "Microsoft", StringComparison.OrdinalIgnoreCase))
+                    {
+                        findings.Add(new Finding(
+                            Guid.NewGuid(),
+                            securityEvent.Id,
+                            "D01-TRUST-MS-SIGNED",
+                            Severity.Info,
+                            1.0,
+                            "Fichier signé par Microsoft Corporation."));
+                    }
+                    else if (!sig.IsValid)
+                    {
+                        findings.Add(new Finding(
+                            Guid.NewGuid(),
+                            securityEvent.Id,
+                            "D01-HEUR-UNSIGNED",
+                            Severity.Low,
+                            0.25,
+                            "Fichier PE sans signature Authenticode valide."));
+                    }
+                    // Signature valide d'un autre éditeur : aucun finding de signature
+                }
+
+                // Étape 8 : MOTW et emplacement à risque
+                if (_motwReader.IsFromInternet(fullPath))
+                {
+                    findings.Add(new Finding(
+                        Guid.NewGuid(),
+                        securityEvent.Id,
+                        "D01-HEUR-FROM-INTERNET",
+                        Severity.Low,
+                        0.3,
+                        "Fichier téléchargé depuis Internet (Zone.Identifier présent)."));
+                }
+
+                var locationFinding = LocationRisk.Evaluate(fullPath, securityEvent.Id);
+                if (locationFinding is not null)
+                    findings.Add(locationFinding);
+
+                // Tronquer à 10 findings maximum en gardant les plus graves en priorité
+                if (findings.Count > MaxFindings)
+                {
+                    return findings
+                        .OrderByDescending(f => f.Severity)
+                        .Take(MaxFindings)
+                        .ToList();
                 }
 
                 return findings;

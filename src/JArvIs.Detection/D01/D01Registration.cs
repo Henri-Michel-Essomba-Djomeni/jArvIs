@@ -1,6 +1,7 @@
 using JArvIs.Core.Contracts;
 using JArvIs.Core.Paths;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Heuristics;
 using JArvIs.Detection.D01.Rules;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,9 @@ public static class D01Registration
             engine.LoadRules(Path.Combine(paths.Rules, "d01"));
             return engine;
         });
+        services.AddSingleton<PeAnalyzer>();
+        services.AddSingleton<IAuthenticodeVerifier, AuthenticodeVerifier>();
+        services.AddSingleton<IMotwReader, MotwReader>();
         services.AddSingleton<IDetector, FileScanDetector>();
         return services;
     }
