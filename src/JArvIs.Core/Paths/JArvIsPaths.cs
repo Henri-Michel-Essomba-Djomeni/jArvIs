@@ -24,10 +24,16 @@ public sealed class JArvIsPaths
     /// <summary>Crée les dossiers manquants. Les droits ne sont posés qu'avec les privilèges administrateur.</summary>
     public void EnsureCreated(bool applyPermissions = true)
     {
+        // Les droits du 8.2 écartent les non-administrateurs : sans élévation, on s'enfermerait dehors.
+        if (applyPermissions && !IsElevated())
+            throw new UnauthorizedAccessException(
+                "Lancer en administrateur : %ProgramData%\\jArvIs est réservé aux administrateurs.");
+
         foreach (var dir in new[] { Root, Logs, Db, Quarantine, Rules, Config, Inbox })
             Directory.CreateDirectory(dir);
 
         if (!applyPermissions) return;
+        // ... la suite (appels à Apply) reste inchangée
 
         Apply(Root, null);
         Apply(Db, null);
@@ -36,6 +42,12 @@ public sealed class JArvIsPaths
         Apply(Logs, FileSystemRights.ReadAndExecute);   // utilisateurs : lecture
         Apply(Rules, FileSystemRights.ReadAndExecute);  // utilisateurs : lecture
         Apply(Inbox, FileSystemRights.Write);           // utilisateurs : écriture
+    }
+
+    private static bool IsElevated()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
     }
 
     // Administrateurs et SYSTEM : contrôle total ; les utilisateurs reçoivent seulement userRights (ou rien).
