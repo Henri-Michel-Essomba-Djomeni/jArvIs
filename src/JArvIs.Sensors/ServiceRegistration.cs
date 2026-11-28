@@ -2,6 +2,7 @@
 using JArvIs.Sensors.D02;
 using JArvIs.Sensors.D02.Files;
 using JArvIs.Sensors.D02.Process;
+using JArvIs.Sensors.D02.Registry;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace JArvIs.Sensors;
@@ -13,6 +14,7 @@ public static class ServiceRegistration
         // D02 : processus
         services.AddSingleton<ISensor, ProcessSensor>();
         services.AddSingleton<ISensor, FileSensor>();
+        services.AddSingleton<ISensor, RegistrySensor>();
         services.AddSingleton<IDetector, BehaviorDetector>();
         return services;
     }
