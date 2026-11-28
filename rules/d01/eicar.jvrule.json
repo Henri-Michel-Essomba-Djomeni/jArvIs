@@ -1,0 +1,12 @@
+{
+  "id": "D01-RULE-EICAR",
+  "description": "Fichier de test antivirus EICAR détecté",
+  "severity": "Critical",
+  "match": "all",
+  "patterns": [
+    {
+      "type": "ascii",
+      "value": "EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
+    }
+  ]
+}

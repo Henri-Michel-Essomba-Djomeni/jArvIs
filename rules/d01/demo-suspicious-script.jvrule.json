@@ -1,0 +1,16 @@
+{
+  "id": "D01-RULE-DEMO-SUSPICIOUS-SCRIPT",
+  "description": "Script suspect de démonstration détecté",
+  "severity": "Low",
+  "match": "any",
+  "patterns": [
+    {
+      "type": "ascii",
+      "value": "JARVIS-DEMO-SUSPICIOUS-PAYLOAD-ALPHA"
+    },
+    {
+      "type": "ascii",
+      "value": "JARVIS-DEMO-SUSPICIOUS-PAYLOAD-BETA"
+    }
+  ]
+}
