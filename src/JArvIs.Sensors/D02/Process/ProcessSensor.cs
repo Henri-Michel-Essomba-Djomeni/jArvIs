@@ -69,7 +69,7 @@ public sealed class ProcessSensor : ISensor
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "D02 : erreur Ã  la publication d'un ProcessStarted.");
+            _logger.LogError(ex, "D02 : erreur à la publication d'un ProcessStarted.");
         }
     }
 

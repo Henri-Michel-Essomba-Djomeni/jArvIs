@@ -13,26 +13,26 @@ public sealed class EtwProcessSource : IProcessSource
 
     public void Start()
     {
-        // Peut lever : droits insuffisants, ou une autre session noyau est dÃ©jÃ  ouverte.
+        // Peut lever : droits insuffisants, ou une autre session noyau est déjà ouverte.
         // C'est voulu : ProcessSensor attrape l'exception et bascule sur WMI (risque R2).
         _session = new TraceEventSession("JArvIsKernelSession");
         _session.EnableKernelProvider(KernelTraceEventParser.Keywords.Process);
 
         _session.Source.Kernel.ProcessStart += data =>
         {
-            // Les noms exacts des propriÃ©tÃ©s se confirment Ã  la compilation (dossier 16.4).
+            // Les noms exacts des propriétés se confirment à la compilation (dossier 16.4).
             var info = ProcessInfoFactory.Build(
                 data.ProcessID, data.ParentID, data.ImageFileName, data.CommandLine);
             if (info is not null) ProcessStarted?.Invoke(info);
         };
 
-        // Process() bloque jusqu'Ã  l'arrÃªt : on l'exÃ©cute hors du thread appelant.
+        // Process() bloque jusqu'à l'arrêt : on l'exécute hors du thread appelant.
         _loop = Task.Run(() => _session.Source.Process());
     }
 
     public void Stop()
     {
-        _session?.Dispose();   // dÃ©bloque Process()
-        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch { /* arrÃªt en cours */ }
+        _session?.Dispose();   // débloque Process()
+        try { _loop?.Wait(TimeSpan.FromSeconds(2)); } catch { /* arrêt en cours */ }
     }
 }
