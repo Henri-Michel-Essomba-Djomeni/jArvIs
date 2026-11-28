@@ -40,13 +40,20 @@ public sealed class BehaviorDetector : IDetector
     public string ModuleCode => "D02";
 
     public bool Handles(SecurityEvent securityEvent) =>
-        securityEvent.Source == "D02.Process" && securityEvent.Kind == "ProcessStarted";
+        (securityEvent.Source == "D02.Process" && securityEvent.Kind == "ProcessStarted")
+        || (securityEvent.Source == "D02.Registry" && securityEvent.Kind == "RegistryValueSet");
 
     public Task<IReadOnlyList<Finding>> AnalyzeAsync(SecurityEvent ev, CancellationToken ct)
     {
         var findings = new List<Finding>();
         try
         {
+            if (ev.Source == "D02.Registry")
+            {
+                AnalyzeRegistry(ev, findings);
+                return Task.FromResult<IReadOnlyList<Finding>>(findings);
+            }
+
             string? path = ev.Path;
             string? name = path is null ? null : Path.GetFileNameWithoutExtension(path);
             if (ev.ProcessId is int pid && name is not null) _recentNames[pid] = name;
@@ -76,6 +83,44 @@ public sealed class BehaviorDetector : IDetector
             _logger.LogError(ex, "D02 : erreur dans BehaviorDetector.");
         }
         return Task.FromResult<IReadOnlyList<Finding>>(findings);
+    }
+
+    /// <summary>Règles D02-RUN-KEY-ADDED, D02-WINLOGON-MODIFIED et D02-IFEO-DEBUGGER (chapitre 16.7).</summary>
+    private void AnalyzeRegistry(SecurityEvent ev, List<Finding> findings)
+    {
+        string key = Get(ev, "Key") ?? "";
+        string valueName = Get(ev, "ValueName") ?? "";
+        string newValue = (Get(ev, "NewValue") ?? "").Trim();
+        bool added = Get(ev, "OldValue") is null;
+
+        if (key.Contains(@"\Image File Execution Options\", StringComparison.OrdinalIgnoreCase))
+        {
+            if (added && valueName.Equals("Debugger", StringComparison.OrdinalIgnoreCase))
+                findings.Add(New(ev, "D02-IFEO-DEBUGGER", Severity.High, 0.8,
+                    "Un débogueur a été associé à un programme (technique de détournement)."));
+        }
+        else if (key.EndsWith(@"\Winlogon", StringComparison.OrdinalIgnoreCase))
+        {
+            string expectedUserinit = Path.Combine(_windir, "system32", "userinit.exe") + ",";
+            bool bad =
+                (valueName.Equals("Shell", StringComparison.OrdinalIgnoreCase)
+                    && !newValue.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase))
+                || (valueName.Equals("Userinit", StringComparison.OrdinalIgnoreCase)
+                    && !newValue.Equals(expectedUserinit, StringComparison.OrdinalIgnoreCase));
+            if (bad)
+                findings.Add(New(ev, "D02-WINLOGON-MODIFIED", Severity.High, 0.9,
+                    $"La valeur Winlogon {valueName} a été modifiée."));
+        }
+        else if (key.EndsWith(@"\CurrentVersion\Run", StringComparison.OrdinalIgnoreCase)
+              || key.EndsWith(@"\CurrentVersion\RunOnce", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!added) return;   // la règle vise les nouvelles valeurs
+            bool risky = ev.Path is not null && IsRiskyLocation(ev.Path);
+            findings.Add(New(ev, "D02-RUN-KEY-ADDED", risky ? Severity.High : Severity.Medium, risky ? 0.8 : 0.6,
+                risky
+                    ? "Un programme situé dans un dossier à risque a été ajouté au démarrage."
+                    : "Un programme a été ajouté au démarrage de Windows."));
+        }
     }
 
     private bool IsMasquerade(string name, string path)
