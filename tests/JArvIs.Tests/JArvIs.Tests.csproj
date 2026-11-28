@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -16,6 +16,17 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\JArvIs.Core\JArvIs.Core.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Decision\JArvIs.Decision.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Detection\JArvIs.Detection.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Intelligence\JArvIs.Intelligence.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Response\JArvIs.Response.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Sensors\JArvIs.Sensors.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Service\JArvIs.Service.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.UI\JArvIs.UI.csproj" />
   </ItemGroup>
 
 </Project>
