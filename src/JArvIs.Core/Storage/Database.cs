@@ -26,8 +26,7 @@ public sealed class Database
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = dbFile,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false   // pas de fichier gardé ouvert : simplifie les tests et la maintenance
+            Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString();
     }
 
