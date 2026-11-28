@@ -1,0 +1,30 @@
+using JArvIs.Core;
+using JArvIs.Core.Contracts;
+using JArvIs.Detection.D01;
+using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Trust;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace JArvIs.Tests.Detection.D01;
+
+public sealed class D01RegistrationTests
+{
+    [Fact]
+    public void AddJArvIsD01_RegistersAllServicesAndDetector()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddJArvIsCore();
+        services.AddJArvIsD01();
+
+        using var provider = services.BuildServiceProvider();
+
+        Assert.IsType<InMemoryHashCache>(provider.GetRequiredService<IHashCache>());
+        Assert.NotNull(provider.GetRequiredService<FileHashService>());
+        Assert.IsType<InMemoryWhitelist>(provider.GetRequiredService<IWhitelist>());
+        Assert.NotNull(provider.GetRequiredService<KnownBadHashStore>());
+
+        var detectors = provider.GetServices<IDetector>().ToList();
+        Assert.Contains(detectors, d => d is FileScanDetector && d.ModuleCode == "D01");
+    }
+}
