@@ -2,6 +2,7 @@ using JArvIs.Core;
 using JArvIs.Core.Contracts;
 using JArvIs.Detection.D01;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Heuristics;
 using JArvIs.Detection.D01.Rules;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,17 @@ public sealed class D01RegistrationTests
         Assert.NotNull(provider.GetRequiredService<FileHashService>());
         Assert.IsType<InMemoryWhitelist>(provider.GetRequiredService<IWhitelist>());
         Assert.NotNull(provider.GetRequiredService<KnownBadHashStore>());
+        Assert.NotNull(provider.GetRequiredService<PeAnalyzer>());
+
+        var auth1 = provider.GetRequiredService<IAuthenticodeVerifier>();
+        var auth2 = provider.GetRequiredService<IAuthenticodeVerifier>();
+        Assert.IsType<AuthenticodeVerifier>(auth1);
+        Assert.Same(auth1, auth2);
+
+        var motw1 = provider.GetRequiredService<IMotwReader>();
+        var motw2 = provider.GetRequiredService<IMotwReader>();
+        Assert.IsType<MotwReader>(motw1);
+        Assert.Same(motw1, motw2);
 
         var ruleEngine1 = provider.GetRequiredService<IRuleEngine>();
         var ruleEngine2 = provider.GetRequiredService<IRuleEngine>();
