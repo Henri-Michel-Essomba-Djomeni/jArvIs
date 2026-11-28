@@ -1,8 +1,10 @@
 using System.Text;
+using JArvIs.Core.Contracts;
 using JArvIs.Core.Models;
 using JArvIs.Core.Paths;
 using JArvIs.Detection.D01;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Rules;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -153,7 +155,6 @@ public sealed class FileScanDetectorTests : IDisposable
     [Fact]
     public async Task AnalyzeAsync_DoesNotIgnore_SiblingFolderWithWinDirPrefix()
     {
-        // Un dossier commençant par le nom du dossier Windows (ex. WindowsFake) ne doit PAS être exclu.
         var winDir = Path.TrimEndingDirectorySeparator(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows));
         var siblingPath = $"{winDir}Fake\\evil.exe";
@@ -165,7 +166,6 @@ public sealed class FileScanDetectorTests : IDisposable
         var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
 
         Assert.Empty(result);
-        // Il doit atteindre l'étape « introuvable », et NON « répertoire Windows ».
         Assert.DoesNotContain(logger.Messages, m => m.Contains("répertoire Windows", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(logger.Messages, m => m.Contains("introuvable", StringComparison.OrdinalIgnoreCase));
     }
@@ -173,7 +173,6 @@ public sealed class FileScanDetectorTests : IDisposable
     [Fact]
     public async Task AnalyzeAsync_ReturnsEmptyAndLogs_WhenFileTooLarge_SimulatedWithoutCreating200MB()
     {
-        // Fichier minuscule sur disque (3 octets) mais taille simulée > 200 Mo
         var tinyFile = Path.Combine(_tempDir, "tiny.exe");
         await File.WriteAllBytesAsync(tinyFile, Encoding.UTF8.GetBytes("abc"));
 
@@ -205,20 +204,20 @@ public sealed class FileScanDetectorTests : IDisposable
         Assert.Contains(logger.Messages, m => m.Contains("vide", StringComparison.OrdinalIgnoreCase));
     }
 
-    // ── Whitelist & Hash dangereux ──────────────────────────────────────
+    // ── Whitelist & Moteur de règles ────────────────────────────────────
 
     [Fact]
-    public async Task AnalyzeAsync_ReturnsOneTrustFinding_WhenHashInWhitelist()
+    public async Task AnalyzeAsync_ReturnsOneTrustFinding_WhenHashInWhitelist_AndDoesNotCallRuleEngine()
     {
         var file = Path.Combine(_tempDir, "trusted.exe");
         await File.WriteAllBytesAsync(file, Encoding.UTF8.GetBytes("abc"));
 
         const string abcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), $"{abcHash};ABC-Test\n");
-        // Même si ce hash était dans known_bad, la whitelist doit retourner UN seul finding de confiance.
         File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), $"{abcHash};Collision\n");
 
-        var detector = CreateDetector();
+        var spyEngine = new SpyRuleEngine();
+        var detector = CreateDetector(ruleEngine: spyEngine);
         var evt = MakeEvent("ScanRequested", path: file);
 
         var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
@@ -227,30 +226,64 @@ public sealed class FileScanDetectorTests : IDisposable
         Assert.Equal("D01-TRUST-KNOWN-GOOD-HASH", result[0].RuleId);
         Assert.Equal(Severity.Info, result[0].Severity);
         Assert.Equal(1.0, result[0].Confidence);
+
+        // Le moteur de règles NE DOIT PAS être appelé pour un fichier en whitelist
+        Assert.Equal(0, spyEngine.ScanFileCalls);
     }
 
+    // ── Détection EICAR (Hash + Règle) ──────────────────────────────────
+
     [Fact]
-    public async Task AnalyzeAsync_ReturnsKnownBadFinding_WhenHashIsDangerous()
+    public async Task AnalyzeAsync_ProducesKnownBadAndEicarRule_ForEicarTestFile()
     {
-        // Note : on utilise un contenu inoffensif dont le SHA-256 est inscrit dans le fichier
-        // known_bad_hashes.txt temporaire, afin de ne pas déclencher l'antivirus hôte sur disque.
-        var file = Path.Combine(_tempDir, "malicious.exe");
-        await File.WriteAllBytesAsync(file, Encoding.UTF8.GetBytes("abc"));
+        // 1. Préparer la règle D01-RULE-EICAR dans rules/d01
+        var rulesD01 = Path.Combine(_rulesDir, "d01");
+        Directory.CreateDirectory(rulesD01);
+        File.WriteAllText(Path.Combine(rulesD01, "eicar.jvrule.json"), """
+        {
+          "id": "D01-RULE-EICAR",
+          "description": "Fichier de test antivirus EICAR détecté",
+          "severity": "Critical",
+          "match": "all",
+          "patterns": [
+            { "type": "ascii", "value": "EICAR-STANDARD-ANTIVIRUS-TEST-FILE" }
+          ]
+        }
+        """);
 
-        const string abcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        // 2. Assembler le contenu à l'exécution à partir de deux moitiés
+        var half1 = "EICAR-STANDARD-";
+        var half2 = "ANTIVIRUS-TEST-FILE";
+        var fileContent = Encoding.ASCII.GetBytes(half1 + half2);
+        var file = Path.Combine(_tempDir, "eicar_test.bin");
+        await File.WriteAllBytesAsync(file, fileContent);
+
+        // 3. Calculer son hash réel et l'inscrire dans known_bad_hashes.txt
+        var realHash = await _hashService.ComputeHashAsync(file);
+        Assert.NotNull(realHash);
+
         File.WriteAllText(Path.Combine(_rulesDir, "known_good_hashes.txt"), "");
-        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), $"{abcHash};Simulated-Threat\n");
+        File.WriteAllText(Path.Combine(_rulesDir, "known_bad_hashes.txt"), $"{realHash};EICAR-Test-File\n");
 
-        var detector = CreateDetector();
+        var engine = new SimpleRuleEngine(NullLogger<SimpleRuleEngine>.Instance);
+        engine.LoadRules(rulesD01);
+
+        var detector = CreateDetector(ruleEngine: engine);
         var evt = MakeEvent("ScanRequested", path: file);
 
         var result = await detector.AnalyzeAsync(evt, CancellationToken.None);
 
-        Assert.Single(result);
-        Assert.Equal("D01-HASH-KNOWN-BAD", result[0].RuleId);
-        Assert.Equal(Severity.Critical, result[0].Severity);
-        Assert.Equal(1.0, result[0].Confidence);
-        Assert.Contains("Simulated-Threat", result[0].Summary);
+        Assert.Equal(2, result.Count);
+
+        var hashFinding = Assert.Single(result, f => f.RuleId == "D01-HASH-KNOWN-BAD");
+        Assert.Equal(Severity.Critical, hashFinding.Severity);
+        Assert.Equal(1.0, hashFinding.Confidence);
+        Assert.Contains("EICAR-Test-File", hashFinding.Summary);
+
+        var ruleFinding = Assert.Single(result, f => f.RuleId == "D01-RULE-EICAR");
+        Assert.Equal(Severity.Critical, ruleFinding.Severity);
+        Assert.Equal(0.95, ruleFinding.Confidence);
+        Assert.Contains("Règle D01-RULE-EICAR", ruleFinding.Summary);
     }
 
     // ── Délai de grâce 5 minutes & robustesse ───────────────────────────
@@ -268,16 +301,13 @@ public sealed class FileScanDetectorTests : IDisposable
         var clock = new AdjustableTimeProvider(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
         var detector = CreateDetector(timeProvider: clock);
 
-        // 1ère analyse à t = 0 -> détecté
         var first = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
         Assert.Single(first);
 
-        // 2ème analyse à t + 4 min -> ignoré (même chemin + même hash)
         clock.Advance(TimeSpan.FromMinutes(4));
         var withinCooldown = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
         Assert.Empty(withinCooldown);
 
-        // 3ème analyse à t + 5 min 1 s -> réanalysé
         clock.Advance(TimeSpan.FromMinutes(1) + TimeSpan.FromSeconds(1));
         var afterCooldown = await detector.AnalyzeAsync(MakeEvent("ScanRequested", file), CancellationToken.None);
         Assert.Single(afterCooldown);
@@ -292,12 +322,14 @@ public sealed class FileScanDetectorTests : IDisposable
         var logger = new RecordingLogger<FileScanDetector>();
         var whitelist = new ThrowingWhitelist();
         var knownBad = new KnownBadHashStore(_paths, NullLogger<KnownBadHashStore>.Instance);
+        var ruleEngine = new ThrowingRuleEngine();
         _disposables.Add(knownBad);
 
         var detector = new FileScanDetector(
             _hashService,
             whitelist,
             knownBad,
+            ruleEngine,
             logger);
         _disposables.Add(detector);
 
@@ -310,16 +342,19 @@ public sealed class FileScanDetectorTests : IDisposable
     // ── Utilitaires ────────────────────────────────────────────────────
 
     private FileScanDetector CreateDetector(
+        IRuleEngine? ruleEngine = null,
         Func<string, long>? fileLengthProvider = null,
         TimeProvider? timeProvider = null,
         ILogger<FileScanDetector>? logger = null)
     {
         var whitelist = new InMemoryWhitelist(_paths, NullLogger<InMemoryWhitelist>.Instance);
         var knownBad = new KnownBadHashStore(_paths, NullLogger<KnownBadHashStore>.Instance);
+        var engine = ruleEngine ?? new SimpleRuleEngine(NullLogger<SimpleRuleEngine>.Instance);
         var detector = new FileScanDetector(
             _hashService,
             whitelist,
             knownBad,
+            engine,
             logger ?? NullLogger<FileScanDetector>.Instance,
             fileLengthProvider,
             timeProvider);
@@ -354,6 +389,25 @@ public sealed class FileScanDetectorTests : IDisposable
     private sealed class ThrowingWhitelist : IWhitelist
     {
         public bool Contains(string sha256) => throw new InvalidOperationException("panne simulée");
+    }
+
+    private sealed class ThrowingRuleEngine : IRuleEngine
+    {
+        public void LoadRules(string folder) { }
+        public IReadOnlyList<RuleMatch> ScanFile(string path) => throw new InvalidOperationException("panne règle simulée");
+        public IReadOnlyList<RuleMatch> ScanBytes(ReadOnlyMemory<byte> data) => throw new InvalidOperationException("panne règle simulée");
+    }
+
+    private sealed class SpyRuleEngine : IRuleEngine
+    {
+        public int ScanFileCalls;
+        public void LoadRules(string folder) { }
+        public IReadOnlyList<RuleMatch> ScanFile(string path)
+        {
+            Interlocked.Increment(ref ScanFileCalls);
+            return [];
+        }
+        public IReadOnlyList<RuleMatch> ScanBytes(ReadOnlyMemory<byte> data) => [];
     }
 
     private sealed class AdjustableTimeProvider : TimeProvider

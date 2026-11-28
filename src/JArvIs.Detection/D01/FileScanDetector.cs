@@ -8,12 +8,13 @@ using Microsoft.Extensions.Logging;
 
 namespace JArvIs.Detection.D01;
 
-/// <summary>Détecteur D01 — Analyse de fichiers par hash.</summary>
+/// <summary>Détecteur D01 — Analyse de fichiers (hash et moteur de règles).</summary>
 public sealed class FileScanDetector : IDetector, IDisposable
 {
     private const long MaxFileSize = 200L * 1024 * 1024; // 200 Mo
     private const int MaxFindings = 10;
     private const int MaxRecentScansBeforePrune = 1024;
+    private const double RuleMatchConfidence = 0.95;
     private static readonly TimeSpan RescanCooldown = TimeSpan.FromMinutes(5);
 
     private static readonly FrozenSet<string> ScanExtensions = new[]
@@ -26,6 +27,7 @@ public sealed class FileScanDetector : IDetector, IDisposable
     private readonly FileHashService _hashService;
     private readonly IWhitelist _whitelist;
     private readonly KnownBadHashStore _knownBad;
+    private readonly IRuleEngine _ruleEngine;
     private readonly ILogger<FileScanDetector> _logger;
     private readonly Func<string, long>? _fileLengthProvider;
     private readonly TimeProvider _timeProvider;
@@ -41,6 +43,7 @@ public sealed class FileScanDetector : IDetector, IDisposable
         FileHashService hashService,
         IWhitelist whitelist,
         KnownBadHashStore knownBad,
+        IRuleEngine ruleEngine,
         ILogger<FileScanDetector> logger,
         Func<string, long>? fileLengthProvider = null,
         TimeProvider? timeProvider = null)
@@ -48,6 +51,7 @@ public sealed class FileScanDetector : IDetector, IDisposable
         _hashService = hashService;
         _whitelist = whitelist;
         _knownBad = knownBad;
+        _ruleEngine = ruleEngine;
         _logger = logger;
         _fileLengthProvider = fileLengthProvider;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -143,7 +147,7 @@ public sealed class FileScanDetector : IDetector, IDisposable
 
                 var findings = new List<Finding>();
 
-                // Étape 4 : vérifier la liste blanche
+                // Étape 4 : vérifier la liste blanche (court-circuite known_bad et le moteur de règles)
                 if (_whitelist.Contains(hash))
                 {
                     findings.Add(new Finding(
@@ -172,7 +176,23 @@ public sealed class FileScanDetector : IDetector, IDisposable
                         summary));
                 }
 
-                return findings.Count > MaxFindings ? findings.GetRange(0, MaxFindings) : findings;
+                // Étape 6 : appliquer le moteur de règles sur le contenu du fichier
+                var ruleMatches = _ruleEngine.ScanFile(fullPath);
+                foreach (var match in ruleMatches)
+                {
+                    if (findings.Count >= MaxFindings)
+                        break;
+
+                    findings.Add(new Finding(
+                        Guid.NewGuid(),
+                        securityEvent.Id,
+                        match.RuleId,
+                        match.Severity,
+                        RuleMatchConfidence,
+                        $"Règle {match.RuleId} : {match.Description}"));
+                }
+
+                return findings;
             }
             finally
             {

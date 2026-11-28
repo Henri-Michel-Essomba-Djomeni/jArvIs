@@ -1,7 +1,10 @@
 using JArvIs.Core.Contracts;
+using JArvIs.Core.Paths;
 using JArvIs.Detection.D01.Hashing;
+using JArvIs.Detection.D01.Rules;
 using JArvIs.Detection.D01.Trust;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace JArvIs.Detection.D01;
 
@@ -14,6 +17,14 @@ public static class D01Registration
         services.AddSingleton<FileHashService>();
         services.AddSingleton<IWhitelist, InMemoryWhitelist>();
         services.AddSingleton<KnownBadHashStore>();
+        services.AddSingleton<IRuleEngine>(sp =>
+        {
+            var paths = sp.GetRequiredService<JArvIsPaths>();
+            var logger = sp.GetRequiredService<ILogger<SimpleRuleEngine>>();
+            var engine = new SimpleRuleEngine(logger);
+            engine.LoadRules(Path.Combine(paths.Rules, "d01"));
+            return engine;
+        });
         services.AddSingleton<IDetector, FileScanDetector>();
         return services;
     }
