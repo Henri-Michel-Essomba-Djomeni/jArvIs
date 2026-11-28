@@ -1,4 +1,5 @@
 using JArvIs.Core.Storage;
+using Microsoft.Data.Sqlite;
 
 namespace JArvIs.Tests.Helpers;
 
@@ -14,6 +15,7 @@ internal sealed class TempDatabase : IDisposable
 
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();   // libère les fichiers avant le nettoyage
         try { Directory.Delete(_directory, recursive: true); }
         catch (IOException) { /* nettoyage au mieux */ }
     }
