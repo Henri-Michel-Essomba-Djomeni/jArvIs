@@ -20,6 +20,9 @@ public static class ServiceRegistration
         services.AddSingleton<ISensor, NetworkSensor>();
         services.AddSingleton<IDetector, NetworkDetector>();
         services.AddSingleton<IDetector, RansomwareDetector>();
+        services.AddSingleton<IoSampler>();
+        services.AddSingleton<IIoSampler>(sp => sp.GetRequiredService<IoSampler>());
+        services.AddSingleton<ISensor>(sp => sp.GetRequiredService<IoSampler>());
         services.AddSingleton<ISensor, FileSensor>();
         services.AddSingleton<ISensor, RegistrySensor>();
         services.AddSingleton<IDetector, BehaviorDetector>();

@@ -19,6 +19,7 @@ public sealed class RansomwareDetector : IDetector
     private const double EntropyThreshold = 7.5;
     private const double EntropyRatioMin = 0.6;
     private const double ExtensionShareMin = 0.8;
+    private const ulong MinWrittenBytes = 1_048_576;   // 1 Mo (20.4)
     private static readonly TimeSpan Cooldown = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan CacheLife = TimeSpan.FromSeconds(2);
 
@@ -26,18 +27,21 @@ public sealed class RansomwareDetector : IDetector
     private readonly IEventPublisher _publisher;
     private readonly TimeProvider _time;
     private readonly Func<string, double?> _entropyOf;
+    private readonly IIoSampler? _ioSampler;
     private readonly ActivityWindow _window = new();
     private readonly Dictionary<string, (double? Value, DateTimeOffset At)> _cache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private DateTimeOffset? _lastAlert;
 
     public RansomwareDetector(ILogger<RansomwareDetector> logger, IEventPublisher publisher,
-        TimeProvider? timeProvider = null, Func<string, double?>? entropyOf = null)
+        TimeProvider? timeProvider = null, Func<string, double?>? entropyOf = null,
+        IIoSampler? ioSampler = null)
     {
         _logger = logger;
         _publisher = publisher;
         _time = timeProvider ?? TimeProvider.System;
         _entropyOf = entropyOf ?? EntropySampler.Sample;
+        _ioSampler = ioSampler;
     }
 
     public string Name => "D06.RansomwareDetector";
@@ -95,6 +99,7 @@ public sealed class RansomwareDetector : IDetector
             if (!entropyOk && !extensionOk) return null;
 
             _lastAlert = now;
+            int? writer = FindWriter();
             var data = new Dictionary<string, string>
             {
                 ["FileCount"] = _window.Count.ToString(CultureInfo.InvariantCulture),
@@ -103,8 +108,21 @@ public sealed class RansomwareDetector : IDetector
                 ["EntropyRatio"] = ratio.ToString("0.00", CultureInfo.InvariantCulture),
                 ["NewExtension"] = extensionOk ? extension : "",
             };
+            if (writer is not null) data["Attribution"] = "io-counters";
             return new SecurityEvent(Guid.NewGuid(), now, "D06.Ransomware", "MassFileActivity",
-                null, null, null, data);
+                writer, null, null, data);
+        }
+    }
+
+    /// <summary>Processus qui a le plus écrit sur les 10 dernières secondes (estimation, 20.4). Null si inconnu.</summary>
+    private int? FindWriter()
+    {
+        if (_ioSampler is null) return null;
+        try { return _ioSampler.TopWriter(_window.Span, MinWrittenBytes); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "D06 : attribution du processus impossible.");
+            return null;
         }
     }
 
