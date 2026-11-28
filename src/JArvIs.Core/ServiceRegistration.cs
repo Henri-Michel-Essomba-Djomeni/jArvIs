@@ -3,6 +3,7 @@ using JArvIs.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using JArvIs.Core.Paths;
 using JArvIs.Core.Storage;
+using JArvIs.Core.Config;
 
 namespace JArvIs.Core;
 
@@ -17,6 +18,7 @@ public static class ServiceRegistration
         services.AddSingleton<Database>();
         services.AddSingleton<Migrator>();
         services.AddSingleton<IJournal, SqliteJournal>();
+        services.AddSingleton<IModuleSwitch, ModuleSwitch>();
         return services;
     }
 }
