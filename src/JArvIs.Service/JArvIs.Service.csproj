@@ -18,6 +18,5 @@
     <ProjectReference Include="..\JArvIs.Intelligence\JArvIs.Intelligence.csproj" />
     <ProjectReference Include="..\JArvIs.Decision\JArvIs.Decision.csproj" />
     <ProjectReference Include="..\JArvIs.Response\JArvIs.Response.csproj" />
-    <ProjectReference Include="..\JArvIs.Learning\JArvIs.Learning.csproj" />
   </ItemGroup>
 </Project>
