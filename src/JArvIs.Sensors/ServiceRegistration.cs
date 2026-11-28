@@ -1,9 +1,17 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using JArvIs.Core.Contracts;
+using JArvIs.Sensors.D02;
+using JArvIs.Sensors.D02.Process;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace JArvIs.Sensors;
 
 public static class ServiceRegistration
 {
-    // Pilier C : ajouter ici les enregistrements de JArvIs.Sensors
-    public static IServiceCollection AddJArvIsSensors(this IServiceCollection services) => services;
+    public static IServiceCollection AddJArvIsSensors(this IServiceCollection services)
+    {
+        // D02 : processus
+        services.AddSingleton<ISensor, ProcessSensor>();
+        services.AddSingleton<IDetector, BehaviorDetector>();
+        return services;
+    }
 }
