@@ -2,6 +2,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\JArvIs.Core\JArvIs.Core.csproj" />
+    <ProjectReference Include="..\JArvIs.Decision\JArvIs.Decision.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
   </ItemGroup>
 
   <PropertyGroup>

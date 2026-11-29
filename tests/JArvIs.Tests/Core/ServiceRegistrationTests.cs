@@ -3,6 +3,9 @@ using JArvIs.Core.Bus;
 using JArvIs.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
 using JArvIs.Core.Storage;
+using JArvIs.Decision;
+using JArvIs.Response;
+using Microsoft.Extensions.Logging;
 
 namespace JArvIs.Tests.Core;
 
@@ -40,6 +43,17 @@ public class ServiceRegistrationTests
         Assert.IsType<WhitelistRepository>(provider.GetRequiredService<IWhitelistRepository>());
         Assert.IsType<CacheRepository>(provider.GetRequiredService<ICacheRepository>());
         Assert.IsType<MaintenanceRepository>(provider.GetRequiredService<IMaintenanceRepository>());
+    }
+
+    [Fact]
+    public void AddJArvIsResponse_ProvidesTheResponder()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddJArvIsCore().AddJArvIsDecision().AddJArvIsResponse();
+        using var provider = services.BuildServiceProvider();
+
+        Assert.IsType<Responder>(provider.GetRequiredService<IResponder>());
     }
 
 }
