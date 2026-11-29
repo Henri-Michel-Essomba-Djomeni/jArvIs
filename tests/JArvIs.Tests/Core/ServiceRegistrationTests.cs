@@ -35,6 +35,7 @@ public class ServiceRegistrationTests
         Assert.IsType<ActionRepository>(provider.GetRequiredService<IActionRepository>());
         Assert.IsType<PendingConfirmationRepository>(provider.GetRequiredService<IPendingConfirmationRepository>());
         Assert.IsType<FeedbackRepository>(provider.GetRequiredService<IFeedbackRepository>());
+        Assert.IsType<AdviceLogRepository>(provider.GetRequiredService<IAdviceLogRepository>());
     }
 
 }
