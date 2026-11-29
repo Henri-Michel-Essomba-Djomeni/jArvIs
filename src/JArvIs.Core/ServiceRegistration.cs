@@ -28,6 +28,7 @@ public static class ServiceRegistration
         services.AddSingleton<IActionRepository, ActionRepository>();
         services.AddSingleton<IPendingConfirmationRepository, PendingConfirmationRepository>();
         services.AddSingleton<IFeedbackRepository, FeedbackRepository>();
+        services.AddSingleton<IAdviceLogRepository, AdviceLogRepository>();
         return services;
     }
 }
