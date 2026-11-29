@@ -37,4 +37,4 @@ public class CacheRepositoryTests
         Assert.Null(await repo.GetHashAsync(@"C:\Temp\A.exe", 1, Mtime, Ct));
         Assert.Equal(HashB, await repo.GetHashAsync(@"C:\Temp\A.exe", 2, Mtime.AddMinutes(1), Ct));
     }
-}
+} 
