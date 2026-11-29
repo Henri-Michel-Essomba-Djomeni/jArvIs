@@ -1,9 +1,20 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using JArvIs.Core.Contracts;
+using JArvIs.Response.Quarantine;
+using JArvIs.Response.Safety;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace JArvIs.Response;
 
 public static class ServiceRegistration
 {
-    // Pilier A : ajouter ici les enregistrements de JArvIs.Response
-    public static IServiceCollection AddJArvIsResponse(this IServiceCollection services) => services;
+    public static IServiceCollection AddJArvIsResponse(this IServiceCollection services)
+    {
+        services.AddSingleton<IQuarantineKeyStore, QuarantineKeyStore>();
+        services.AddSingleton<QuarantineStore>();
+        services.AddSingleton<IActionHandler, QuarantineHandler>();
+
+        services.AddSingleton<PreconditionChecker>();
+        services.AddSingleton<IResponder, Responder>();
+        return services;
+    }
 }
