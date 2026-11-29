@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "frequencyHours": 24,
+  "categories": {
+    "audit": true,
+    "habits": true
+  },
+  "quietHours": [ "22:00", "07:00" ]
+}
