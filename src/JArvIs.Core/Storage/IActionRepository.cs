@@ -1,4 +1,7 @@
+using JArvIs.Core.Models;
+
 namespace JArvIs.Core.Storage;
+
 
 public interface IActionRepository
 {
@@ -9,4 +12,6 @@ public interface IActionRepository
     Task<bool> MarkUndoneAsync(Guid id, DateTimeOffset undoneAt, CancellationToken ct);
 
     Task<IReadOnlyList<ActionRecord>> ListForIncidentAsync(Guid incidentId, CancellationToken ct);
+    /// <summary>Actions réussies, réversibles et pas encore annulées, exécutées avant une date (expiration des règles pare-feu).</summary>
+    Task<IReadOnlyList<ActionRecord>> ListUndoableAsync(ActionKind kind, DateTimeOffset executedBefore, CancellationToken ct);
 }

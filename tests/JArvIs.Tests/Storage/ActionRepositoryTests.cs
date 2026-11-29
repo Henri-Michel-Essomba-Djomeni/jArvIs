@@ -56,4 +56,27 @@ public class ActionRepositoryTests
 
         Assert.Equal(new[] { earlier.Id, later.Id }, list.Select(a => a.Id));
     }
+
+    [Fact]
+    public async Task ListUndoable_ReturnsOnlyOldReversibleActiveActionsOfThatKind()
+    {
+        using var temp = await TestStorage.CreateMigratedAsync();
+        var repo = new ActionRepository(temp.Db);
+        var incident = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        var old = NewAction(incident, now.AddHours(-25), ActionKind.BlockConnection);
+        var recent = NewAction(incident, now.AddHours(-1), ActionKind.BlockConnection);
+        var otherKind = NewAction(incident, now.AddHours(-25), ActionKind.QuarantineFile);
+        var undone = NewAction(incident, now.AddHours(-26), ActionKind.BlockConnection);
+        var notReversible = NewAction(incident, now.AddHours(-27), ActionKind.BlockConnection) with { UndoDataJson = null };
+        foreach (var action in new[] { old, recent, otherKind, undone, notReversible })
+            await repo.AddAsync(action, Ct);
+        await repo.MarkUndoneAsync(undone.Id, now, Ct);
+
+        var list = await repo.ListUndoableAsync(ActionKind.BlockConnection, now.AddHours(-24), Ct);
+
+        Assert.Equal(old.Id, Assert.Single(list).Id);
+    }
+
 }
