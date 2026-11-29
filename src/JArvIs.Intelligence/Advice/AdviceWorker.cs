@@ -29,12 +29,20 @@ public sealed class AdviceWorker
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
-    /// <summary>Déclenche périodiquement la sélection automatique de conseil jusqu'à l'annulation.</summary>
+    /// <summary>
+    /// Effectue une première sélection au démarrage puis déclenche périodiquement la sélection
+    /// jusqu'à l'annulation.
+    /// </summary>
     public async Task RunAsync(CancellationToken ct)
     {
+        if (ct.IsCancellationRequested)
+            return;
+
         using var timer = new PeriodicTimer(_interval, _timeProvider);
         try
         {
+            await TickAsync(ct).ConfigureAwait(false);
+
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
                 await TickAsync(ct).ConfigureAwait(false);
         }
