@@ -29,7 +29,9 @@ public static class D01Registration
         services.AddSingleton<PeAnalyzer>();
         services.AddSingleton<IAuthenticodeVerifier, AuthenticodeVerifier>();
         services.AddSingleton<IMotwReader, MotwReader>();
-        services.AddSingleton<IDetector, FileScanDetector>();
+        services.AddSingleton<FileScanDetector>();
+        services.AddSingleton<IDetector>(sp => sp.GetRequiredService<FileScanDetector>());
+        services.AddSingleton<IIpcHandler, ScanIpcHandler>();
         return services;
     }
 }

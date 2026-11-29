@@ -44,5 +44,10 @@ public sealed class D01RegistrationTests
 
         var detectors = provider.GetServices<IDetector>().ToList();
         Assert.Contains(detectors, d => d is FileScanDetector && d.ModuleCode == "D01");
+
+        var handlers = provider.GetServices<IIpcHandler>().ToList();
+        var scanHandler = Assert.Single(handlers, h => h is ScanIpcHandler);
+        Assert.Same(scanHandler, provider.GetRequiredService<IIpcHandler>());
+        Assert.Contains("ScanPath", scanHandler.MessageTypes);
     }
 }
