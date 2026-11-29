@@ -1,0 +1,102 @@
+[
+  {
+    "id": "HAB-UPDATES-01",
+    "category": "habits",
+    "text": "Prenez un instant cette semaine pour vérifier que Windows est bien à jour. Les correctifs ferment discrètement des failles connues avant qu'elles ne soient utilisées."
+  },
+  {
+    "id": "HAB-UPDATES-02",
+    "category": "habits",
+    "text": "Votre navigateur web mérite d'être redémarré de temps en temps afin d'appliquer ses dernières mises à jour. C'est votre première porte d'entrée sur Internet."
+  },
+  {
+    "id": "HAB-UPDATES-03",
+    "category": "habits",
+    "text": "Les logiciels que vous n'utilisez plus peuvent être désinstallés proprement. Moins il y a de programmes installés, plus votre ordinateur reste simple à maintenir à jour."
+  },
+  {
+    "id": "HAB-PASSWORDS-01",
+    "category": "habits",
+    "text": "Utilisez un mot de passe différent pour chaque site important, surtout pour votre messagerie principale. Une fuite sur un petit site ne doit jamais ouvrir vos autres comptes."
+  },
+  {
+    "id": "HAB-PASSWORDS-02",
+    "category": "habits",
+    "text": "Une phrase longue composée de quatre mots simples et sans lien entre eux est plus facile à retenir et bien plus solide qu'un mot court compliqué."
+  },
+  {
+    "id": "HAB-PASSWORDS-03",
+    "category": "habits",
+    "text": "Évitez d'inclure votre prénom, votre date de naissance ou le nom d'un proche dans vos mots de passe. Ces informations se devinent ou se retrouvent trop facilement."
+  },
+  {
+    "id": "HAB-PWDMGR-01",
+    "category": "habits",
+    "text": "Un gestionnaire de mots de passe vous évite d'avoir à retenir des dizaines de codes différents. Un seul mot de passe principal solide suffit pour tous les autres."
+  },
+  {
+    "id": "HAB-PWDMGR-02",
+    "category": "habits",
+    "text": "Si vous notez encore vos mots de passe sur papier près de l'écran, pensez à les ranger dans un coffre numérique protégé ou dans un tiroir fermé."
+  },
+  {
+    "id": "HAB-2FA-01",
+    "category": "habits",
+    "text": "Activez la validation en deux étapes sur votre boîte e-mail principale et votre compte bancaire. Même si quelqu'un trouvait votre mot de passe, ce second code le bloquerait."
+  },
+  {
+    "id": "HAB-2FA-02",
+    "category": "habits",
+    "text": "Lorsqu'un service vous donne des codes de secours pour la double authentification, imprimez-les ou rangez-les hors de l'ordinateur afin de ne jamais vous retrouver bloqué."
+  },
+  {
+    "id": "HAB-BACKUP-01",
+    "category": "habits",
+    "text": "Suivez la règle 3-2-1 pour vos souvenirs et documents précieux : gardez trois copies sur deux supports différents, dont une rangée ailleurs que sur votre bureau."
+  },
+  {
+    "id": "HAB-BACKUP-02",
+    "category": "habits",
+    "text": "Débranchez votre disque dur externe une fois votre sauvegarde terminée. S'il reste branché en permanence, un incident sur l'ordinateur pourrait aussi le toucher."
+  },
+  {
+    "id": "HAB-BACKUP-03",
+    "category": "habits",
+    "text": "Testez de temps en temps l'ouverture d'un fichier enregistré sur votre sauvegarde. C'est le meilleur moyen de savoir qu'elle fonctionnera le jour où vous en aurez besoin."
+  },
+  {
+    "id": "HAB-PHISHING-01",
+    "category": "habits",
+    "text": "Avant d'ouvrir une pièce jointe inattendue, vérifiez l'adresse complète de l'expéditeur et posez-vous une seconde pour confirmer que vous attendiez vraiment ce document."
+  },
+  {
+    "id": "HAB-PHISHING-02",
+    "category": "habits",
+    "text": "Les messages qui réclament une action urgente, comme un colis bloqué ou un compte suspendu, cherchent souvent à vous faire cliquer vite. Ouvrez plutôt le site officiel vous-même."
+  },
+  {
+    "id": "HAB-PHISHING-03",
+    "category": "habits",
+    "text": "Passez la souris sur un lien sans cliquer pour vérifier l'adresse affichée avant de vous connecter à un service sensible."
+  },
+  {
+    "id": "HAB-WIFI-01",
+    "category": "habits",
+    "text": "Sur un réseau Wi-Fi public de gare ou de café, évitez de consulter votre banque ou de saisir vos mots de passe importants. Préférez le partage de connexion de votre téléphone."
+  },
+  {
+    "id": "HAB-WIFI-02",
+    "category": "habits",
+    "text": "Désactivez la connexion automatique aux réseaux Wi-Fi publics déjà enregistrés sur votre appareil. Vous choisirez ainsi à chaque fois à quel réseau vous connecter."
+  },
+  {
+    "id": "HAB-LOCK-01",
+    "category": "habits",
+    "text": "Prenez le réflexe d'appuyer sur Windows + L dès que vous quittez votre ordinateur, même pour une minute. Votre session reste ainsi réservée à vous seul."
+  },
+  {
+    "id": "HAB-LOCK-02",
+    "category": "habits",
+    "text": "Réglez le verrouillage automatique de l'écran après quelques minutes d'inactivité. En cas d'oubli de votre part, l'ordinateur se met à l'abri tout seul."
+  }
+]
