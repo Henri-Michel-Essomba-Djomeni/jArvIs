@@ -268,6 +268,105 @@ public sealed class ThreatIntelDetectorTests : IDisposable
     }
 
     [Fact]
+    public async Task ConnectionOpened_LocalBadIp_WithoutImagePath_ReturnsBadIpWithoutHttpRequest()
+    {
+        var handler = FakeHttpHandler.WithJson(BuildStatsJson(0, 0, 35, 0));
+        var detector = CreateDetector(handler);
+        var ev = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "203.0.113.50"
+        });
+
+        var findings = await detector.AnalyzeAsync(ev, CancellationToken.None);
+
+        var finding = Assert.Single(findings);
+        Assert.Equal(ev.Id, finding.EventId);
+        Assert.Equal("D09-REP-BAD-IP", finding.RuleId);
+        Assert.Equal(Severity.High, finding.Severity);
+        Assert.Equal(0.9, finding.Confidence);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ConnectionOpened_PublicUnknownIp_WithoutImagePath_ReturnsEmptyAndSendsNoHttpRequest()
+    {
+        var handler = FakeHttpHandler.WithJson(BuildStatsJson(5, 0, 20, 40));
+        var detector = CreateDetector(handler, badIpsContent: "203.0.113.50\n");
+        var ev = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "198.51.100.7"
+        });
+
+        var findings = await detector.AnalyzeAsync(ev, CancellationToken.None);
+
+        Assert.Empty(findings);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ConnectionOpened_PublicUnknownIp_UnderProgramFiles_SendsNoHttpRequest()
+    {
+        var handler = FakeHttpHandler.WithJson(BuildStatsJson(5, 0, 20, 40));
+        var detector = CreateDetector(handler, badIpsContent: "203.0.113.50\n");
+        var ev = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "198.51.100.7",
+            ["ImagePath"] = @"C:\Program Files\Contoso\app.exe"
+        });
+
+        var findings = await detector.AnalyzeAsync(ev, CancellationToken.None);
+
+        Assert.Empty(findings);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ConnectionOpened_PublicUnknownIp_InUserDirectory_AllowsOnlineRequest()
+    {
+        var handler = FakeHttpHandler.WithJson(BuildStatsJson(4, 0, 20, 40));
+        var detector = CreateDetector(handler, badIpsContent: "203.0.113.50\n");
+        var ev = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "198.51.100.7",
+            ["ImagePath"] = @"C:\Users\test\AppData\Local\app.exe"
+        });
+
+        var findings = await detector.AnalyzeAsync(ev, CancellationToken.None);
+
+        var req = Assert.Single(handler.Requests);
+        Assert.Equal("https://www.virustotal.com/api/v3/ip_addresses/198.51.100.7", req.RequestUri!.ToString());
+        var finding = Assert.Single(findings);
+        Assert.Equal(ev.Id, finding.EventId);
+        Assert.Equal("D09-REP-BAD-IP", finding.RuleId);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task ConnectionOpened_EmptyOrWhitespaceImagePath_IsTreatedAsAbsent(string imagePath)
+    {
+        var handler = FakeHttpHandler.WithJson(BuildStatsJson(5, 0, 20, 40));
+        var detector = CreateDetector(handler, badIpsContent: "203.0.113.50\n");
+
+        var unknownIpEvent = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "198.51.100.7",
+            ["ImagePath"] = imagePath
+        });
+        Assert.Empty(await detector.AnalyzeAsync(unknownIpEvent, CancellationToken.None));
+
+        var localBadIpEvent = MakeEvent("ConnectionOpened", path: null, data: new Dictionary<string, string>
+        {
+            ["RemoteAddress"] = "203.0.113.50",
+            ["ImagePath"] = imagePath
+        });
+        var badFindings = await detector.AnalyzeAsync(localBadIpEvent, CancellationToken.None);
+        Assert.Equal("D09-REP-BAD-IP", Assert.Single(badFindings).RuleId);
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
     public async Task DetectorLogsAndHandlerExceptions_NeverContainApiKey()
     {
         var detLogger = new CapturingLogger<ThreatIntelDetector>();

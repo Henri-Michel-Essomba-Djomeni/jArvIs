@@ -141,6 +141,10 @@ public sealed class ThreatIntelDetector : IDetector
             return [];
 
         var imagePath = GetData(ev, "ImagePath") ?? ev.Path ?? GetData(ev, "ProcessPath") ?? GetData(ev, "Path");
+                // Chemin du processus inconnu (processus protégé ou terminé) : on ne peut pas prouver
+        // qu'il n'est pas un processus système, donc aucune requête en ligne (économie de quota).
+        if (string.IsNullOrWhiteSpace(imagePath))
+            return [];
         if (IpPrivacyFilter.IsSystemProcessPath(imagePath))
             return [];
 
