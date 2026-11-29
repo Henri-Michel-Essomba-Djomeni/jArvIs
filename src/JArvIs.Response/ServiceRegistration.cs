@@ -1,4 +1,5 @@
 ﻿using JArvIs.Core.Contracts;
+using JArvIs.Response.Network;
 using JArvIs.Response.Quarantine;
 using JArvIs.Response.Safety;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,10 @@ public static class ServiceRegistration
         services.AddSingleton<IQuarantineKeyStore, QuarantineKeyStore>();
         services.AddSingleton<QuarantineStore>();
         services.AddSingleton<IActionHandler, QuarantineHandler>();
+
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<FirewallController>();
+        services.AddSingleton<IActionHandler, FirewallHandler>();
 
         services.AddSingleton<PreconditionChecker>();
         services.AddSingleton<IResponder, Responder>();

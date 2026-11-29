@@ -64,6 +64,24 @@ public sealed class ActionRepository : IActionRepository
             return list;
         }, ct);
 
+    public Task<IReadOnlyList<ActionRecord>> ListUndoableAsync(ActionKind kind, DateTimeOffset executedBefore, CancellationToken ct) =>
+        _db.ReadAsync<IReadOnlyList<ActionRecord>>(async conn =>
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT {Columns} FROM actions
+                WHERE kind = $kind AND success = 1 AND undone_at IS NULL
+                  AND undo_data_json IS NOT NULL AND executed_at < $before
+                ORDER BY executed_at, id
+                """;
+            cmd.Parameters.AddWithValue("$kind", kind.ToString());
+            cmd.Parameters.AddWithValue("$before", SqliteFormat.Iso(executedBefore));
+            var list = new List<ActionRecord>();
+            await using var reader = await cmd.ExecuteReaderAsync(ct);
+            while (await reader.ReadAsync(ct)) list.Add(Read(reader));
+            return list;
+        }, ct);
+
     private static ActionRecord Read(DbDataReader reader) => new(
         reader.GetGuidText(0), reader.GetGuidText(1), Enum.Parse<ActionKind>(reader.GetString(2)),
         reader.GetString(3), reader.GetDate(4), reader.GetNullableDate(5), reader.GetInt32(6) == 1,
