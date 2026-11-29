@@ -26,4 +26,15 @@ public class ServiceRegistrationTests
         Assert.IsType<SqliteJournal>(provider.GetRequiredService<IJournal>());
     }
 
+    [Fact]
+    public void AddJArvIsCore_ProvidesTheRepositories()
+    {
+        using var provider = new ServiceCollection().AddJArvIsCore().BuildServiceProvider();
+
+        Assert.IsType<IncidentRepository>(provider.GetRequiredService<IIncidentRepository>());
+        Assert.IsType<ActionRepository>(provider.GetRequiredService<IActionRepository>());
+        Assert.IsType<PendingConfirmationRepository>(provider.GetRequiredService<IPendingConfirmationRepository>());
+        Assert.IsType<FeedbackRepository>(provider.GetRequiredService<IFeedbackRepository>());
+    }
+
 }
