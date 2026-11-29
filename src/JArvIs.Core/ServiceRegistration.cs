@@ -29,6 +29,10 @@ public static class ServiceRegistration
         services.AddSingleton<IPendingConfirmationRepository, PendingConfirmationRepository>();
         services.AddSingleton<IFeedbackRepository, FeedbackRepository>();
         services.AddSingleton<IAdviceLogRepository, AdviceLogRepository>();
+        services.AddSingleton<IQuarantineRepository, QuarantineRepository>();
+        services.AddSingleton<IWhitelistRepository, WhitelistRepository>();
+        services.AddSingleton<ICacheRepository, CacheRepository>();
+        services.AddSingleton<IMaintenanceRepository, MaintenanceRepository>();
         return services;
     }
 }
