@@ -13,7 +13,7 @@
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Liste -->
+        <!-- Liste des incidents -->
         <Grid Grid.Column="0" Margin="0,0,16,0">
             <ListBox ItemsSource="{Binding Incidents}" SelectedItem="{Binding SelectedIncident}"
                      Background="{StaticResource SurfaceBrush}" BorderThickness="0">
@@ -37,28 +37,31 @@
 
             <!-- États : chargement, erreur, vide -->
             <TextBlock Text="Chargement…" Foreground="{StaticResource AccentBrush}" Margin="12"
+                       VerticalAlignment="Top"
                        Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"/>
             <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}"
-                       TextWrapping="Wrap" Margin="12" VerticalAlignment="Top"/>
-            <TextBlock Text="Aucun incident pour le moment." Foreground="{StaticResource TextBrush}" Margin="12"
+                       TextWrapping="Wrap" Margin="12" VerticalAlignment="Bottom"/>
+            <TextBlock Text="Aucun incident pour le moment." Foreground="{StaticResource TextBrush}"
+                       Margin="12" VerticalAlignment="Top"
                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
         </Grid>
 
-        <!-- Détail -->
+        <!-- Détail de l'incident sélectionné -->
         <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel DataContext="{Binding Report}">
-                <TextBlock Text="{Binding Incident.SubjectPath}" FontSize="16" TextWrapping="Wrap"
-                           Foreground="{StaticResource TextBrush}"/>
-                <TextBlock Margin="0,12,0,4" FontSize="14" Foreground="{StaticResource AccentBrush}"
-                           Text="Décision"/>
-                <TextBlock Text="{Binding Decision.RiskScore, StringFormat='Score : {0} / 100'}"
-                           Foreground="{Binding Decision.RiskScore, Converter={StaticResource ScoreBrush}}"/>
-                <TextBlock Text="{Binding Decision.Reasoning}" TextWrapping="Wrap" Margin="0,4,0,0"
+            <StackPanel>
+                <TextBlock Text="{Binding Report.Incident.SubjectPath}" FontSize="16" TextWrapping="Wrap"
                            Foreground="{StaticResource TextBrush}"/>
 
-                <TextBlock Margin="0,16,0,4" FontSize="14" Foreground="{StaticResource AccentBrush}"
-                           Text="Findings"/>
-                <ItemsControl ItemsSource="{Binding Findings}">
+                <TextBlock Text="Décision" Margin="0,12,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+                <TextBlock Text="{Binding Report.Decision.RiskScore, StringFormat='Score : {0} / 100'}"
+                           Foreground="{Binding Report.Decision.RiskScore, Converter={StaticResource ScoreBrush}}"/>
+                <TextBlock Text="{Binding Report.Decision.Reasoning}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Foreground="{StaticResource TextBrush}"/>
+
+                <TextBlock Text="Findings" Margin="0,16,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+                <ItemsControl ItemsSource="{Binding Report.Findings}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock TextWrapping="Wrap" Margin="0,2" Foreground="{StaticResource TextBrush}">
@@ -70,9 +73,9 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Margin="0,16,0,4" FontSize="14" Foreground="{StaticResource AccentBrush}"
-                           Text="Actions effectuées"/>
-                <ItemsControl ItemsSource="{Binding Actions}">
+                <TextBlock Text="Actions effectuées" Margin="0,16,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+                <ItemsControl ItemsSource="{Binding Report.Actions}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,2"
@@ -80,6 +83,18 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <!-- Décisions de l'utilisateur -->
+                <StackPanel Orientation="Horizontal" Margin="0,24,0,0">
+                    <Button Content="Autoriser" Command="{Binding ApproveCommand}"
+                            Width="110" Padding="0,8" Margin="0,0,12,0"/>
+                    <Button Content="Refuser" Command="{Binding RefuseCommand}"
+                            Width="110" Padding="0,8" Margin="0,0,12,0"/>
+                    <Button Content="Arrêter le processus" Command="{Binding TerminateCommand}"
+                            Padding="12,8" Background="{StaticResource DangerBrush}" Foreground="White"/>
+                </StackPanel>
+                <TextBlock Text="{Binding ActionMessage}" TextWrapping="Wrap" Margin="0,12,0,0"
+                           Foreground="{StaticResource AccentBrush}"/>
             </StackPanel>
         </ScrollViewer>
     </Grid>
