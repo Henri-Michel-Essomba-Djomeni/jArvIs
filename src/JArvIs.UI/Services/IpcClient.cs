@@ -16,7 +16,8 @@ public sealed class IpcException : Exception
 
 public sealed class IpcClient : IAsyncDisposable
 {
-    private const string PipeName = "jarvis-ipc";
+    public const string DefaultPipeName = "jarvis-ipc";
+    private readonly string _pipeName;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
     private static readonly int[] RetryDelaysSeconds = { 1, 2, 5, 10 };
 
@@ -33,6 +34,7 @@ public sealed class IpcClient : IAsyncDisposable
     private Task? _loop;
 
     public bool IsConnected { get; private set; }
+    public IpcClient(string pipeName = DefaultPipeName) => _pipeName = pipeName;
 
     /// <summary>true = connecté, false = « Service injoignable ».</summary>
     public event Action<bool>? ConnectionChanged;
@@ -99,7 +101,7 @@ public sealed class IpcClient : IAsyncDisposable
         {
             try
             {
-                using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                using var pipe = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
                 await pipe.ConnectAsync(2000, ct);
 
                 _writer = new StreamWriter(pipe, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
