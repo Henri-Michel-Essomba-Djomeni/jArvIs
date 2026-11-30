@@ -9,19 +9,12 @@ namespace JArvIs.UI.ViewModels;
 /// <summary>Réponse de GetStatus (annexe F du dossier).</summary>
 public sealed record StatusDto(string Version, DateTimeOffset StartedAt, long EventsProcessed, long DroppedEvents);
 
-/// <summary>Un écran de la navigation. Les vrais écrans remplaceront ces pages vides.</summary>
-public sealed record PageViewModel(string Title);
-
 public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly IpcClient _ipc;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
 
-    public ObservableCollection<PageViewModel> Pages { get; } = new()
-    {
-        new("Tableau de bord"), new("Incidents"), new("Quarantaine"), new("Audit"),
-        new("Outils"), new("Assistant"), new("Récupération"), new("Paramètres")
-    };
+    public ObservableCollection<PageViewModel> Pages { get; }
 
     [ObservableProperty] private PageViewModel? _selectedPage;
     [ObservableProperty] private bool _isConnected;
@@ -30,6 +23,18 @@ public sealed partial class ShellViewModel : ObservableObject
     public ShellViewModel(IpcClient ipc)
     {
         _ipc = ipc;
+
+        Pages = new()
+        {
+            new PlaceholderPageViewModel("Tableau de bord"),
+            new IncidentsViewModel(ipc),
+            new PlaceholderPageViewModel("Quarantaine"),
+            new PlaceholderPageViewModel("Audit"),
+            new PlaceholderPageViewModel("Outils"),
+            new PlaceholderPageViewModel("Assistant"),
+            new PlaceholderPageViewModel("Récupération"),
+            new PlaceholderPageViewModel("Paramètres")
+        };
         SelectedPage = Pages[0];
 
         _ipc.ConnectionChanged += connected =>

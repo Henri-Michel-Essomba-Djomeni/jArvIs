@@ -26,20 +26,9 @@
         </ListBox>
 
         <!-- Écran courant (pages vides pour l'instant) -->
-        <ContentControl Grid.Row="0" Grid.Column="1" Margin="24" Content="{Binding SelectedPage}">
-            <ContentControl.ContentTemplate>
-                <DataTemplate>
-                    <StackPanel>
-                        <TextBlock Text="{Binding Title}" FontSize="28"
-                                   Foreground="{StaticResource TextBrush}"/>
-                        <TextBlock Text="Écran à venir" Margin="0,8,0,0" FontSize="14"
-                                   Foreground="{StaticResource AccentBrush}"/>
-                    </StackPanel>
-                </DataTemplate>
-            </ContentControl.ContentTemplate>
-        </ContentControl>
-
-        <!-- Barre d'état -->
+        
+            <ContentControl Grid.Row="0" Grid.Column="1" Margin="24" Content="{Binding SelectedPage}"/>
+            <!-- Barre d'état -->
         <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{StaticResource SurfaceBrush}" Padding="12,8">
             <StackPanel Orientation="Horizontal">
                 <Ellipse Width="10" Height="10" Margin="0,0,8,0" VerticalAlignment="Center">
