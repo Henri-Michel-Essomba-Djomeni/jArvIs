@@ -9,7 +9,7 @@ public class MigratorTests
     {
         "schema_version", "journal", "incidents", "events", "findings", "actions", "quarantine",
         "pending_confirmations", "feedback", "whitelist", "hash_cache", "intel_cache",
-        "recovery_secrets", "recovery_codes", "recovery_attempts"
+        "recovery_secrets", "recovery_codes", "recovery_attempts", "advice_log"
     };
 
     [Fact]
@@ -42,6 +42,6 @@ public class MigratorTests
         await migrator.MigrateAsync(CancellationToken.None);
         await migrator.MigrateAsync(CancellationToken.None);   // un CREATE TABLE rejoué ferait échouer ce test
 
-        Assert.Equal(1, await migrator.GetVersionAsync(CancellationToken.None));
+        Assert.Equal(2, await migrator.GetVersionAsync(CancellationToken.None));
     }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "D01-RULE-DEMO-RANSOM-NOTE",
+  "description": "Note de rançon de démonstration détectée",
+  "severity": "Medium",
+  "match": "all",
+  "patterns": [
+    {
+      "type": "ascii",
+      "value": "JARVIS-DEMO-RANSOM-NOTE"
+    }
+  ]
+}

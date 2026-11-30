@@ -1,0 +1,10 @@
+{
+  "releveLe": "A_RELEVER",
+  "source": "sites des éditeurs",
+  "logiciels": [
+    { "nom": "Google Chrome", "versionMinimale": "A_RELEVER" },
+    { "nom": "Adobe Acrobat", "versionMinimale": "A_RELEVER" },
+    { "nom": "7-Zip", "versionMinimale": "A_RELEVER" },
+    { "nom": "VLC media player", "versionMinimale": "A_RELEVER" }
+  ]
+}

@@ -1,33 +1,36 @@
+using System.Collections.Concurrent;
 using JArvIs.Core.Paths;
 using Microsoft.Data.Sqlite;
 
 namespace JArvIs.Core.Storage;
 
 /// <summary>
-/// Une connexion par opération, jamais partagée entre threads. Les écritures passent par un
-/// verrou unique, car SQLite n'accepte qu'un écrivain à la fois.
+/// Une connexion par opération, jamais partagée entre threads. Les écritures d'une même base passent par
+/// un verrou unique (SQLite n'accepte qu'un écrivain à la fois) ; deux bases différentes ne s'attendent pas.
 /// </summary>
 public sealed class Database
 {
-    private static readonly SemaphoreSlim WriteLock = new(1, 1);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> WriteLocks = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly string _connectionString;
+    private readonly SemaphoreSlim _writeLock;
 
     public Database(JArvIsPaths paths) : this(paths.DbFile, createDirectory: false) { }
 
     private Database(string dbFile, bool createDirectory)
     {
+        var fullPath = Path.GetFullPath(dbFile);
         if (createDirectory)
         {
-            var directory = Path.GetDirectoryName(dbFile);
+            var directory = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         }
 
+        _writeLock = WriteLocks.GetOrAdd(fullPath, _ => new SemaphoreSlim(1, 1));
         _connectionString = new SqliteConnectionStringBuilder
         {
-            DataSource = dbFile,
-            Mode = SqliteOpenMode.ReadWriteCreate,
-            Pooling = false   // pas de fichier gardé ouvert : simplifie les tests et la maintenance
+            DataSource = fullPath,
+            Mode = SqliteOpenMode.ReadWriteCreate
         }.ToString();
     }
 
@@ -60,7 +63,7 @@ public sealed class Database
 
     public async Task WriteAsync(Func<SqliteConnection, Task> work, CancellationToken ct)
     {
-        await WriteLock.WaitAsync(ct);
+        await _writeLock.WaitAsync(ct);
         try
         {
             await using var connection = await OpenAsync(ct);
@@ -68,7 +71,7 @@ public sealed class Database
         }
         finally
         {
-            WriteLock.Release();
+            _writeLock.Release();
         }
     }
 }

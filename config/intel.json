@@ -1,0 +1,5 @@
+{
+  "virusTotalEnabled": true,
+  "requestsPerMinute": 4,
+  "requestsPerDay": 500
+}
