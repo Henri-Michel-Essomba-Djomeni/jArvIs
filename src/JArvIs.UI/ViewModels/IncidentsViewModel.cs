@@ -1,6 +1,5 @@
 ﻿using System.Collections.ObjectModel;
 using System.Windows;
-using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JArvIs.UI.Services;
@@ -10,8 +9,9 @@ namespace JArvIs.UI.ViewModels;
 public sealed partial class IncidentsViewModel : PageViewModel
 {
     private readonly IpcClient _ipc;
-    private readonly DispatcherTimer _throttle = new() { Interval = TimeSpan.FromSeconds(1) };
-    private bool _dirty;
+    private readonly Action<Action> _post;      // exécute une action sur le thread de l'interface
+    private readonly TimeSpan _throttleDelay;   // 1 s dans l'application, plus court dans les tests
+    private int _refreshScheduled;
 
     public ObservableCollection<IncidentRowDto> Incidents { get; } = new();
 
@@ -23,7 +23,9 @@ public sealed partial class IncidentsViewModel : PageViewModel
     [ObservableProperty] private IncidentRowDto? _selectedIncident;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApproveCommand), nameof(RefuseCommand), nameof(TerminateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RefuseCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TerminateCommand))]
     private IncidentReportDto? _report;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsEmpty))] private bool _isLoading;
@@ -32,34 +34,34 @@ public sealed partial class IncidentsViewModel : PageViewModel
 
     public bool IsEmpty => !IsLoading && ErrorMessage is null && Incidents.Count == 0;
 
-    public IncidentsViewModel(IpcClient ipc) : base("Incidents")
+    public IncidentsViewModel(IpcClient ipc, Action<Action>? post = null, TimeSpan? throttleDelay = null)
+        : base("Incidents")
     {
         _ipc = ipc;
+        _post = post ?? (action => Application.Current.Dispatcher.BeginInvoke(action));
+        _throttleDelay = throttleDelay ?? TimeSpan.FromSeconds(1);
 
         _ipc.ConnectionChanged += connected =>
         {
-            if (connected)
-                Application.Current.Dispatcher.BeginInvoke(async () => await LoadAsync());
+            if (connected) _post(() => _ = LoadAsync());
         };
 
-        // Au plus une actualisation par seconde (chapitre 26.1).
         _ipc.NotificationReceived += (type, _) =>
         {
-            if (type is "IncidentOpened" or "IncidentUpdated")
-                Application.Current.Dispatcher.BeginInvoke(() =>
-                {
-                    _dirty = true;
-                    if (!_throttle.IsEnabled) _throttle.Start();
-                });
+            if (type is "IncidentOpened" or "IncidentUpdated") ScheduleRefresh();
         };
+    }
 
-        _throttle.Tick += async (_, _) =>
+    /// <summary>Au plus une actualisation par délai (chapitre 26.1).</summary>
+    private void ScheduleRefresh()
+    {
+        if (Interlocked.Exchange(ref _refreshScheduled, 1) == 1) return;
+        _ = Task.Run(async () =>
         {
-            _throttle.Stop();
-            if (!_dirty) return;
-            _dirty = false;
-            await LoadAsync();
-        };
+            await Task.Delay(_throttleDelay);
+            Interlocked.Exchange(ref _refreshScheduled, 0);
+            _post(() => _ = LoadAsync());
+        });
     }
 
     partial void OnSelectedIncidentChanged(IncidentRowDto? value)
@@ -138,11 +140,12 @@ public sealed partial class IncidentsViewModel : PageViewModel
             var results = await _ipc.RequestAsync<List<ActionResultDto>>("UserDecision",
                 new { incidentId, approved, terminateProcess });
 
-            ActionMessage = results is { Count: > 0 }
+            var message = results is { Count: > 0 }
                 ? string.Join(" · ", results.Select(r => r.Message))
                 : approved ? "Décision enregistrée." : "Refus enregistré.";
 
-            await LoadAsync(); // le statut a changé
+            await LoadAsync();        // le statut a changé ; ce rechargement efface ActionMessage
+            ActionMessage = message;  // donc on le pose après
         }
         catch (Exception ex)
         {
