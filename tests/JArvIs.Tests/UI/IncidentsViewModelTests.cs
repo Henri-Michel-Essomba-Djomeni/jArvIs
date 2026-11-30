@@ -22,8 +22,10 @@ public class IncidentsViewModelTests
         {"incident":{"id":"11111111-1111-1111-1111-111111111111","openedAt":"2026-11-30T10:00:00+00:00","subjectPath":"C:/jarvis-lab/a.exe","subjectProcessId":null},"findings":[],"decision":{"riskScore":55,"requiresUserConfirmation":true,"reasoning":"x"},"actions":[]}
         """;
 
+    // Le tube nommé transporte une ligne JSON par message : on retire donc les retours à la ligne.
     private static string Reply(JsonElement request, string payloadJson) =>
-        "{\"id\":\"" + request.GetProperty("id").GetString() + "\",\"payload\":" + payloadJson + "}";
+        "{\"id\":\"" + request.GetProperty("id").GetString() + "\",\"payload\":"
+        + payloadJson.ReplaceLineEndings("").Trim() + "}";
 
     private static string ReplyError(JsonElement request, string code) =>
         "{\"id\":\"" + request.GetProperty("id").GetString() + "\",\"error\":\"" + code + "\"}";
@@ -236,6 +238,40 @@ public class IncidentsViewModelTests
         var request = await server.ReadRequestAsync();
         Assert.Equal("GetIncidents", request.GetProperty("type").GetString());
         await server.SendAsync(Reply(request, "[]"));
+    }
+
+    [Fact]
+    public async Task Filter_keeps_only_matching_scores()
+    {
+        var (server, client) = await IpcClientTests.ConnectAsync();
+        await using var _s = server;
+        await using var _c = client;
+        var vm = NewViewModel(client);
+
+        var load = vm.LoadAsync();
+        var request = await server.ReadRequestAsync();
+        await server.SendAsync(Reply(request, """
+            [{"id":"11111111-1111-1111-1111-111111111111","openedAt":"2026-11-30T10:00:00+00:00","updatedAt":"2026-11-30T10:05:00+00:00","status":"Open","riskScore":80,"subjectPath":"C:/a.exe","subjectPid":1},
+             {"id":"22222222-2222-2222-2222-222222222222","openedAt":"2026-11-30T10:00:00+00:00","updatedAt":"2026-11-30T10:04:00+00:00","status":"Open","riskScore":20,"subjectPath":"C:/b.exe","subjectPid":2}]
+            """));
+        await load;
+        Assert.Equal(2, vm.Incidents.Count);
+
+        vm.SelectedFilter = "Élevé (70 et plus)";
+        Assert.Single(vm.Incidents);
+        Assert.Equal(80, vm.Incidents[0].RiskScore);
+
+        vm.SelectedFilter = "Faible (moins de 40)";
+        Assert.Single(vm.Incidents);
+        Assert.Equal(20, vm.Incidents[0].RiskScore);
+
+        vm.SelectedFilter = "Moyen (40 à 69)";
+        Assert.Empty(vm.Incidents);
+        Assert.True(vm.NoMatch);
+        Assert.False(vm.IsEmpty);
+
+        vm.SelectedFilter = "Tous";
+        Assert.Equal(2, vm.Incidents.Count);
     }
 }
 
