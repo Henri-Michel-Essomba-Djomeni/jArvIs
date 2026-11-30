@@ -22,6 +22,10 @@ public class IncidentsViewModelTests
         {"incident":{"id":"11111111-1111-1111-1111-111111111111","openedAt":"2026-11-30T10:00:00+00:00","subjectPath":"C:/jarvis-lab/a.exe","subjectProcessId":null},"findings":[],"decision":{"riskScore":55,"requiresUserConfirmation":true,"reasoning":"x"},"actions":[]}
         """;
 
+    private const string ReportWithEvents = """
+        {"incident":{"id":"11111111-1111-1111-1111-111111111111","openedAt":"2026-11-30T10:00:00+00:00","subjectPath":"C:/jarvis-lab/a.exe","subjectProcessId":4242},"events":[{"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","timestamp":"2026-11-30T10:00:09+00:00","source":"D03.Network","kind":"ConnectionOpened","processId":4242,"path":null,"sha256":null,"data":{}},{"id":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb","timestamp":"2026-11-30T10:00:01+00:00","source":"D02.Process","kind":"ProcessStarted","processId":4242,"path":"C:/jarvis-lab/a.exe","sha256":null,"data":{}}],"findings":[],"decision":{"riskScore":55,"requiresUserConfirmation":true,"reasoning":"x"},"actions":[]}
+        """;
+
     // Le tube nommé transporte une ligne JSON par message : on retire donc les retours à la ligne.
     private static string Reply(JsonElement request, string payloadJson) =>
         "{\"id\":\"" + request.GetProperty("id").GetString() + "\",\"payload\":"
@@ -136,6 +140,33 @@ public class IncidentsViewModelTests
         Assert.Equal("Medium", vm.Report.Findings[0].SeverityText);
         Assert.True(vm.ApproveCommand.CanExecute(null));
         Assert.True(vm.TerminateCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Chronology_lists_events_from_oldest_to_newest()
+    {
+        var (server, client) = await IpcClientTests.ConnectAsync();
+        await using var _s = server;
+        await using var _c = client;
+
+        var vm = await OpenIncidentAsync(server, client, ReportWithEvents);
+
+        var events = vm.Report!.Chronology.ToList();
+        Assert.Equal(new[] { "ProcessStarted", "ConnectionOpened" }, events.Select(e => e.Kind));
+        Assert.Contains("ProcessStarted", events[0].Line);
+        Assert.Contains("a.exe", events[0].Line);
+    }
+
+    [Fact]
+    public async Task Report_without_events_has_an_empty_chronology()
+    {
+        var (server, client) = await IpcClientTests.ConnectAsync();
+        await using var _s = server;
+        await using var _c = client;
+
+        var vm = await OpenIncidentAsync(server, client);   // ReportWithPid n'a pas d'événements
+
+        Assert.Empty(vm.Report!.Chronology);
     }
 
     [Fact]

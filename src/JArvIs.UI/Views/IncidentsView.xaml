@@ -85,6 +85,16 @@
 						</DataTemplate>
 					</ItemsControl.ItemTemplate>
 				</ItemsControl>
+				<TextBlock Text="Chronologie" Margin="0,16,0,4" FontSize="14"
+		   Foreground="{StaticResource AccentBrush}"/>
+				<ItemsControl ItemsSource="{Binding Report.Chronology}">
+					<ItemsControl.ItemTemplate>
+						<DataTemplate>
+							<TextBlock Text="{Binding Line}" TextWrapping="Wrap" Margin="0,2"
+                                       Foreground="{StaticResource TextBrush}"/>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
 
 				<TextBlock Text="Actions effectuées" Margin="0,16,0,4" FontSize="14"
                            Foreground="{StaticResource AccentBrush}"/>
