@@ -32,7 +32,7 @@ public sealed partial class ShellViewModel : ObservableObject
             new PlaceholderPageViewModel("Audit"),
             new ToolsViewModel(ipc),
             new PlaceholderPageViewModel("Assistant"),
-            new PlaceholderPageViewModel("Récupération"),
+            new RecoveryViewModel(ipc),
             new PlaceholderPageViewModel("Paramètres")
         };
         SelectedPage = Pages[0];
