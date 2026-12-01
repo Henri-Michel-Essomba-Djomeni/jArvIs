@@ -54,6 +54,14 @@ public sealed class RiskModelTrainer
         _ml.Model.Save(outcome.Model, outcome.InputSchema, path);
     }
 
+    /// <summary>Mesure un modèle déjà enregistré sur un jeu (commande evaluate). Même jeu or, mêmes chiffres.</summary>
+    public ModelMetrics EvaluateModel(string modelPath, IReadOnlyList<TrainingExample> gold)
+    {
+        RequireBothClasses(gold, "jeu or");
+        var model = _ml.Model.Load(modelPath, out _);
+        return Evaluate("modèle enregistré", model, ToDataView(gold), 0, gold.Count);
+    }
+
     /// <summary>Découpe stratifiée (même proportion de chaque classe), déterministe pour une graine donnée.</summary>
     public static (IReadOnlyList<TrainingExample> Train, IReadOnlyList<TrainingExample> Test) StratifiedSplit(
         IReadOnlyList<TrainingExample> examples, double testFraction = 0.2, int seed = 42)
