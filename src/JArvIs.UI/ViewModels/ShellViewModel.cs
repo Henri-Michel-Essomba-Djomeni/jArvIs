@@ -33,7 +33,8 @@ public sealed partial class ShellViewModel : ObservableObject
             new ToolsViewModel(ipc),
             new AssistantViewModel(ipc),
             new RecoveryViewModel(ipc),
-            new SettingsViewModel(ipc)
+            new SettingsViewModel(ipc),
+            new LearningViewModel(ipc),
         };
         SelectedPage = Pages[0];
 
