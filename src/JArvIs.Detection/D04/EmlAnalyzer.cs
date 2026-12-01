@@ -48,24 +48,68 @@ public sealed class EmlAnalyzer
 			.ToArray();
 	}
 
-	public EmlAnalysis AnalyzeFile(string path, Guid eventId = default)
+	/// <summary>Charge un .eml. Renvoie null avec la raison dans <paramref name="error"/> si c'est impossible.</summary>
+	public MimeMessage? TryLoad(string path, out string? error)
 	{
+		error = null;
 		try
 		{
 			if (!string.Equals(Path.GetExtension(path), ".eml", StringComparison.OrdinalIgnoreCase))
-				return NotAnalyzable("Ce fichier n'est pas un message .eml.");
+			{
+				error = "Ce fichier n'est pas un message .eml.";
+				return null;
+			}
 
 			var info = new FileInfo(path);
-			if (!info.Exists) return NotAnalyzable("Fichier introuvable.");
-			if (info.Length > MaxBytes) return NotAnalyzable("Fichier trop volumineux (25 Mo maximum).");
+			if (!info.Exists) { error = "Fichier introuvable."; return null; }
+			if (info.Length > MaxBytes) { error = "Fichier trop volumineux (25 Mo maximum)."; return null; }
 
-			var message = MimeMessage.Load(path);
-			return Analyze(message, eventId);
+			return MimeMessage.Load(path);
 		}
+		catch (Exception ex) when (ex is not OutOfMemoryException)
+		{
+			error = "Message illisible ou corrompu.";
+			return null;
+		}
+	}
+
+	public EmlAnalysis AnalyzeFile(string path, Guid eventId = default)
+	{
+		var message = TryLoad(path, out var error);
+		if (message is null) return NotAnalyzable(error ?? "Message illisible ou corrompu.");
+
+		try { return Analyze(message, eventId); }
 		catch (Exception ex) when (ex is not OutOfMemoryException)
 		{
 			return NotAnalyzable("Message illisible ou corrompu.");
 		}
+	}
+
+	/// <summary>Les adresses web (http et https) des liens HTML, sans doublon, pour D05.</summary>
+	public static IReadOnlyList<string> ExtractUrls(MimeMessage message, int max = 50)
+	{
+		var urls = new List<string>();
+		var html = Truncate(message.HtmlBody, MaxHtmlChars);
+		if (string.IsNullOrEmpty(html)) return urls;
+
+		try
+		{
+			foreach (Match match in LinkRegex.Matches(html))
+			{
+				if (Uri.TryCreate(match.Groups[1].Value.Trim(), UriKind.Absolute, out var uri) &&
+					(uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) &&
+					!urls.Contains(uri.AbsoluteUri))
+				{
+					urls.Add(uri.AbsoluteUri);
+					if (urls.Count >= max) break;
+				}
+			}
+		}
+		catch (RegexMatchTimeoutException)
+		{
+			// contenu pathologique : on garde ce qui a été trouvé
+		}
+		return urls;
 	}
 
 	public EmlAnalysis Analyze(MimeMessage message, Guid eventId = default)
