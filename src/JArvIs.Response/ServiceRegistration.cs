@@ -1,4 +1,5 @@
 ﻿using JArvIs.Core.Contracts;
+using JArvIs.Response.D12;
 using JArvIs.Response.Network;
 using JArvIs.Response.Quarantine;
 using JArvIs.Response.Safety;
@@ -20,6 +21,8 @@ public static class ServiceRegistration
 
         services.AddSingleton<PreconditionChecker>();
         services.AddSingleton<IResponder, Responder>();
+
+        services.AddJArvIsD12();   // D12 : récupération de compte (Belviane)
         return services;
     }
 }
