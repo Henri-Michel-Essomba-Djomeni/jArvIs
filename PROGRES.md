@@ -27,14 +27,16 @@ sinon Attention (score < 70 ou confirmation en attente) ; notification seulement
 verte (664 réussis, 1 ignoré attendu, 2 min 04). Correctifs confirmés : tampons 65536 dans `IpcServer.CreatePipe`,
 délai d'envoi dans `IpcBroadcaster`, `Timeout` sur les tests IPC.
 
+## En cours / fait récemment
+- **CorrelationWorker (13.5) branché** (commit `6044e1f`) : `RecentEvents.TryGet`, `ICorrelator.Correlate`, nouvel incident
+  persisté (`UpsertAsync`, score 0, open) seulement s'il n'existe pas, `AddEventAsync`, `AddFindingAsync` (incidentId null si
+  pas d'incident), puis publication dans `EventBus.Incidents`. Tests avec faux corrélateur verts (4 tests).
+
 ## À faire, dans l'ordre
-1. `CorrelationWorker` (13.5). **BLOQUÉ PAR T27 `feature/intel-correlation` (Raïssa)** : la branche distante existe, mais
-   n'est pas fusionnée dans `origin/develop` (vérifié le 01/12/2026 après `git fetch`, `origin/develop` à `0897cd6`) ;
-   `CorrelationWorker` reste un placeholder dans `develop`. Attendre la fusion, puis brancher `ICorrelator` + tests.
-2. T40 `feature/decision-ajustement-modele` (14.5) : ajustement de -15 à +15, plancher 70 si un finding Critical de
+1. T40 `feature/decision-ajustement-modele` (14.5) : ajustement de -15 à +15, plancher 70 si un finding Critical de
    confiance 0,9 ou plus. **Dépendance T29 présente dans `origin/develop`** (`IScoreAdjuster`, `MlScoreAdjuster`,
    `NullScoreAdjuster`, tests) : non bloqué côté contrat.
-3. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
+2. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
    Dépend de toutes les branches.
 
 ## Dossier (Essomba, responsable)
@@ -46,14 +48,13 @@ script `docs/outils/pdf_vers_markdown.py`, PDF non versionnés (`.gitignore`).
 ligne T41 au suivi.
 
 ## Dépendances (état de `origin/develop` au 01/12/2026, après `git fetch`)
-`origin/develop` : `0897cd6` (fetch du 01/12/2026).
+`origin/develop` : `8439639` (fetch du 01/12/2026, PR #35 T27 fusionnée).
 Fusionnées/utiles dans develop : `feature/d10-reponse-retour-arriere` (T09), `feature/d11-conseils-ami`, toutes les branches D01 à D03,
-D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`, et contrats/impl T29
-(`IScoreAdjuster`, `MlScoreAdjuster`, `NullScoreAdjuster` présents dans develop).
-**Non fusionnées** (branches distantes non mergées dans `origin/develop`) : `feature/intel-correlation` (T27, bloque l'étape 1),
-`feature/learning-modele-score` (branche non mergée, mais artefacts T29 présents dans develop), `feature/d04-analyse-email`,
-`feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`, `feature/tools-modeltrainer`,
-`feature/d12-recuperation-compte`, `feature/service-debug-injection` (courante).
+D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`, `feature/intel-correlation` (T27),
+et contrats/impl T29 (`IScoreAdjuster`, `MlScoreAdjuster`, `NullScoreAdjuster` présents dans develop).
+**Non fusionnées** (branches distantes non mergées dans `origin/develop`) : `feature/learning-modele-score` (branche non mergée,
+mais artefacts T29 présents dans develop), `feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`,
+`feature/tools-modeltrainer`, `feature/d12-recuperation-compte`, `feature/service-debug-injection` (courante).
 
 ## Manuel (VM, terminal administrateur)
 Suspendre puis reprendre un programme compteur · créer puis retirer une règle pare-feu (`wf.msc`) ·
