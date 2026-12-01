@@ -24,13 +24,13 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         _ipc = ipc;
 
-        Pages = new()
+        Pages = new ObservableCollection<PageViewModel>
         {
             new PlaceholderPageViewModel("Tableau de bord"),
             new IncidentsViewModel(ipc),
             new PlaceholderPageViewModel("Quarantaine"),
             new PlaceholderPageViewModel("Audit"),
-            new PlaceholderPageViewModel("Outils"),
+            new ToolsViewModel(ipc),
             new PlaceholderPageViewModel("Assistant"),
             new PlaceholderPageViewModel("Récupération"),
             new PlaceholderPageViewModel("Paramètres")
