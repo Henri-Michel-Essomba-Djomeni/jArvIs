@@ -1,5 +1,6 @@
 using JArvIs.Core.Contracts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace JArvIs.Intelligence.Explanation;
 
@@ -14,7 +15,13 @@ public static class ExplanationRegistration
         services.AddSingleton<PromptBuilder>();
         services.AddSingleton<TemplateExplainer>();
 
-        // Les fournisseurs sont essayés dans l'ordre de ILlmProvider.Order. T37 ajoutera OllamaProvider ici.
+        // Les fournisseurs sont essayés dans l'ordre de ILlmProvider.Order : Ollama local (0), puis en ligne (1).
+        services.AddSingleton(sp => new OllamaProvider(
+            sp.GetRequiredService<LlmConfigProvider>(),
+            sp.GetRequiredService<ILogger<OllamaProvider>>(),
+            OllamaProvider.CreateHttpClient()));
+        services.AddSingleton<ILlmProvider>(sp => sp.GetRequiredService<OllamaProvider>());
+        services.AddSingleton<ILlmWarmup>(sp => sp.GetRequiredService<OllamaProvider>());
         services.AddSingleton<ILlmProvider, OnlineProvider>();
         services.AddSingleton<LlmClient>();
 
