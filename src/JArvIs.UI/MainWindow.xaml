@@ -11,7 +11,15 @@
 		<DataTemplate DataType="{x:Type vm:DashboardViewModel}">
 			<views:DashboardView/>
 		</DataTemplate>
-
+		
+		<DataTemplate DataType="{x:Type vm:AuditViewModel}">
+			<views:AuditView/>
+		</DataTemplate>
+		
+		<DataTemplate DataType="{x:Type vm:AssistantViewModel}">
+			<views:AssistantView/>
+		</DataTemplate>
+		
 		<DataTemplate DataType="{x:Type vm:QuarantineViewModel}">
 			<views:QuarantineView/>
 		</DataTemplate>

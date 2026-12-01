@@ -29,9 +29,9 @@ public sealed partial class ShellViewModel : ObservableObject
             new DashboardViewModel(ipc),
             new IncidentsViewModel(ipc),
             new QuarantineViewModel(ipc),
-            new PlaceholderPageViewModel("Audit"),
+            new AuditViewModel(ipc),
             new ToolsViewModel(ipc),
-            new PlaceholderPageViewModel("Assistant"),
+            new AssistantViewModel(ipc),
             new RecoveryViewModel(ipc),
             new PlaceholderPageViewModel("Paramètres")
         };
