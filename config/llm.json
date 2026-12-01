@@ -1,0 +1,15 @@
+{
+  "provider": "ollama",
+  "enabled": true,
+  "endpoint": "http://localhost:11434/api/chat",
+  "model": "jarvis-assistant",
+  "timeoutSeconds": 30,
+  "warmupTimeoutSeconds": 90,
+  "maxTokens": 400,
+  "online": {
+    "enabled": false,
+    "endpoint": "https://api.anthropic.com/v1/messages",
+    "model": "claude-haiku-5-5",
+    "timeoutSeconds": 10
+  }
+}
