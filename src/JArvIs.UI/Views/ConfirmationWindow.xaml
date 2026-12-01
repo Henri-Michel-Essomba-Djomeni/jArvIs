@@ -1,0 +1,36 @@
+﻿<Window x:Class="JArvIs.UI.Views.ConfirmationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:JArvIs.UI.Converters"
+        Title="jArvIs : confirmation requise" Width="520" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="{StaticResource BackgroundBrush}">
+    <Window.Resources>
+        <conv:ScoreToBrushConverter x:Key="ScoreBrush"/>
+    </Window.Resources>
+    <StackPanel Margin="24">
+        <TextBlock Text="Une action demande votre accord" FontSize="20"
+                   Foreground="{StaticResource TextBrush}"/>
+        <TextBlock Margin="0,8,0,0" FontSize="28" FontWeight="Bold"
+                   Text="{Binding RiskScore, StringFormat='Score de risque : {0} / 100'}"
+                   Foreground="{Binding RiskScore, Converter={StaticResource ScoreBrush}}"/>
+
+        <TextBlock Text="Explication" Margin="0,16,0,4" Foreground="{StaticResource AccentBrush}"/>
+        <TextBlock Text="{Binding Reasoning}" TextWrapping="Wrap"
+                   Foreground="{StaticResource TextBrush}"/>
+
+        <TextBlock Text="Actions proposées" Margin="0,16,0,4" Foreground="{StaticResource AccentBrush}"/>
+        <ItemsControl ItemsSource="{Binding Actions}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" Margin="0,2" Foreground="{StaticResource TextBrush}"/>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Refuser" Width="110" Padding="0,8" Margin="0,0,12,0" Click="OnRefuse"/>
+            <Button Content="Autoriser" Width="110" Padding="0,8" IsDefault="False" Click="OnApprove"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

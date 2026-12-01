@@ -8,9 +8,9 @@ namespace JArvIs.Tests.UI;
 
 public class IpcClientTests
 {
-    private static string NewPipeName() => "jarvis-test-" + Guid.NewGuid().ToString("N");
+    internal static string NewPipeName() => "jarvis-test-" + Guid.NewGuid().ToString("N");
 
-    private static async Task WaitUntilAsync(Func<bool> condition, int seconds = 5)
+    internal static async Task WaitUntilAsync(Func<bool> condition, int seconds = 5)
     {
         var limit = DateTime.UtcNow.AddSeconds(seconds);
         while (!condition())
@@ -21,7 +21,7 @@ public class IpcClientTests
     }
 
     /// <summary>Faux service : un tube nommé qui joue le rôle de IpcServer.</summary>
-    private sealed class FakeServer : IAsyncDisposable
+    internal sealed class FakeServer : IAsyncDisposable
     {
         private readonly string _name;
         private NamedPipeServerStream? _pipe;
@@ -61,7 +61,7 @@ public class IpcClientTests
         }
     }
 
-    private static async Task<(FakeServer server, IpcClient client)> ConnectAsync()
+    internal static async Task<(FakeServer server, IpcClient client)> ConnectAsync()
     {
         var name = NewPipeName();
         var server = new FakeServer(name);
