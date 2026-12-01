@@ -53,6 +53,10 @@ public sealed class IpcDispatcher
         {
             throw;
         }
+        catch (IpcException ex)
+        {
+            return IpcResponse.Failure(request.Id, ex.Code);
+        }
         catch (Exception ex)
         {
             await LogFailureAsync(request.Type, ex, ct);

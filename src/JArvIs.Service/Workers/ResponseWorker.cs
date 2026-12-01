@@ -1,16 +1,19 @@
 using JArvIs.Core.Bus;
+using JArvIs.Service.Orchestration;
 
 namespace JArvIs.Service.Workers;
 
-/// <summary>Jour 1 : lit les décisions et journalise. L'exécution des actions se branche au Jour 2.</summary>
+/// <summary>Lit les décisions et les confie à l'orchestrateur de réponse (11.7).</summary>
 public sealed class ResponseWorker : BackgroundService
 {
     private readonly EventBus _bus;
+    private readonly ResponseOrchestrator _orchestrator;
     private readonly ILogger<ResponseWorker> _logger;
 
-    public ResponseWorker(EventBus bus, ILogger<ResponseWorker> logger)
+    public ResponseWorker(EventBus bus, ResponseOrchestrator orchestrator, ILogger<ResponseWorker> logger)
     {
         _bus = bus;
+        _orchestrator = orchestrator;
         _logger = logger;
     }
 
@@ -19,8 +22,21 @@ public sealed class ResponseWorker : BackgroundService
         try
         {
             await foreach (var result in _bus.Decisions.Reader.ReadAllAsync(stoppingToken))
-                _logger.LogInformation("Décision pour l'incident {IncidentId} : score {Score}",
-                    result.Incident.Id, result.Decision.RiskScore);
+            {
+                try
+                {
+                    await _orchestrator.HandleDecisionAsync(result, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    // Une décision en échec ne doit pas bloquer les suivantes.
+                    _logger.LogError(ex, "Échec de la réponse pour l'incident {IncidentId}", result.Incident.Id);
+                }
+            }
         }
         catch (OperationCanceledException)
         {
