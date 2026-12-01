@@ -30,10 +30,15 @@ délai d'envoi dans `IpcBroadcaster`, `Timeout` sur les tests IPC.
 ## À faire, dans l'ordre
 1. `CorrelationWorker` (13.5). **BLOQUÉ PAR T27 `feature/intel-correlation` (Raïssa)** : corrélateur optionnel, test avec faux.
    Le test D08 `CorrelationTests` est ignoré tant que le corrélateur manque.
-2. T40 `feature/decision-ajustement-modele` (14.5) : ajustement de -15 à +15, plancher 70 si un finding Critical de
-   confiance 0,9 ou plus. **BLOQUÉ PAR T29 (Raïssa)** pour `JArvIs.Core/Contracts/IScoreAdjuster.cs` : s'il manque, s'arrêter.
-3. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
+2. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
    Dépend de toutes les branches.
+
+## T40 `feature/decision-ajustement-modele` (terminé, pas encore fusionné)
+- Commit `68c73c5` : `DecisionEngine` applique `IScoreAdjuster` après le score du `RiskScorer` (`clamp(score + ajustement, 0, 100)`,
+  ajustement borné à ±15), plancher 70 si un finding `Critical` a une confiance >= 0.9 (sauf `ForcedZero`), et ajoute
+  `ajustement du modèle: ±N` dans le raisonnement. Dépendance T29 présente dans `origin/develop`.
+- Validé le 01/12/2026 : `dotnet build JArvIs.sln` 0 avertissement ; `dotnet test --filter "FullyQualifiedName~Decision"` (73 verts) ;
+  suite complète `dotnet test JArvIs.sln --blame-hang-timeout 15m --blame-hang-dump-type none` (921 verts, 0 échec).
 
 ## Dossier (Essomba, responsable)
 `docs/dossier/` contient le dossier converti en Markdown (un fichier par chapitre, `v1.1/` pour la mise à jour) ;
@@ -46,9 +51,9 @@ ligne T41 au suivi.
 ## Dépendances (état de `origin/develop` au 01/12/2026)
 Fusionnées : `feature/d10-reponse-retour-arriere` (T09), `feature/d11-conseils-ami`, toutes les branches D01 à D03,
 D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`.
-**Non fusionnées** : `feature/intel-correlation` (T27, bloque l'étape 1), `feature/learning-modele-score` (T29, bloque T40),
+**Non fusionnées** : `feature/intel-correlation` (T27, bloque l'étape 1), `feature/learning-modele-score` (T29, artefacts présents dans develop),
 `feature/d04-analyse-email`, `feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`,
-`feature/tools-modeltrainer`, `feature/d12-recuperation-compte`, `feature/service-debug-injection` (courante).
+`feature/tools-modeltrainer`, `feature/d12-recuperation-compte`, `feature/service-debug-injection`, `feature/decision-ajustement-modele` (courante).
 
 ## Manuel (VM, terminal administrateur)
 Suspendre puis reprendre un programme compteur · créer puis retirer une règle pare-feu (`wf.msc`) ·
