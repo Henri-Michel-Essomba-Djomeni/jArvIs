@@ -70,4 +70,17 @@ public class IpcDispatcherTests
 
         Assert.Equal("bad_request", response.Error);
     }
+
+    [Fact]
+    public async Task IpcException_IsReturnedAsItsCode_WithoutBeingJournaled()
+    {
+        var (dispatcher, journal) = Create(new ErrorIpcHandler("not_found"));
+
+        var response = await dispatcher.DispatchAsync(Line("Fail"), () => true, CancellationToken.None);
+
+        Assert.Equal("not_found", response.Error);
+        Assert.Equal("1", response.Id);
+        Assert.Empty(journal.Entries);
+    }
+
 }

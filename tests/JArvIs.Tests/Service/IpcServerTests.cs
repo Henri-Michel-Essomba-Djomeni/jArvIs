@@ -7,6 +7,7 @@ using JArvIs.Service.Ipc;
 using JArvIs.Service.Workers;
 using JArvIs.Tests.Helpers;
 using Microsoft.Extensions.Logging.Abstractions;
+using JArvIs.Core.Contracts;
 
 namespace JArvIs.Tests.Service;
 
@@ -74,4 +75,40 @@ public class IpcServerTests
             await server.StopAsync(CancellationToken.None);
         }
     }
+
+    [Fact]
+    public async Task ConnectedClient_ReceivesNotificationsWithoutId()
+    {
+        var pipeName = "jarvis-test-" + Guid.NewGuid().ToString("N");
+        var dispatcher = new IpcDispatcher(Array.Empty<IIpcHandler>(), new FakeJournal(), NullLogger<IpcDispatcher>.Instance);
+        var broadcaster = new IpcBroadcaster();
+        using var server = new IpcServer(dispatcher, NullLogger<IpcServer>.Instance, pipeName, broadcaster);
+
+        await server.StartAsync(CancellationToken.None);
+        try
+        {
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(5000, CancellationToken.None);
+            for (var i = 0; i < 100 && broadcaster.ClientCount == 0; i++)
+                await Task.Delay(50, CancellationToken.None);
+            Assert.Equal(1, broadcaster.ClientCount);
+
+            await broadcaster.NotifyAsync("StatusChanged", new { state = "Menace" }, CancellationToken.None);
+
+            using var reader = new StreamReader(client, new UTF8Encoding(false));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var line = await reader.ReadLineAsync(cts.Token);
+
+            Assert.NotNull(line);
+            using var document = JsonDocument.Parse(line);
+            Assert.Equal("StatusChanged", document.RootElement.GetProperty("type").GetString());
+            Assert.False(document.RootElement.TryGetProperty("id", out _));
+            Assert.Equal("Menace", document.RootElement.GetProperty("payload").GetProperty("state").GetString());
+        }
+        finally
+        {
+            await server.StopAsync(CancellationToken.None);
+        }
+    }
+
 }
