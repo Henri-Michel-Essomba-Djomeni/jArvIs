@@ -34,13 +34,14 @@ public static class RecoveryCodes
         return Format(clean);
     }
 
-    public static (byte[] Hash, byte[] Salt) Hash(string code) =>
-        PinHasher.Hash(Normalize(code) ?? throw new ArgumentException("Code de secours mal formé.", nameof(code)), HashIterations);
+    /// <param name="iterations">100 000 en production ; les tests peuvent le réduire pour aller plus vite.</param>
+    public static (byte[] Hash, byte[] Salt) Hash(string code, int iterations = HashIterations) =>
+        PinHasher.Hash(Normalize(code) ?? throw new ArgumentException("Code de secours mal formé.", nameof(code)), iterations);
 
-    public static bool Verify(string? code, byte[] hash, byte[] salt)
+    public static bool Verify(string? code, byte[] hash, byte[] salt, int iterations = HashIterations)
     {
         var normalized = Normalize(code);
-        return normalized is not null && PinHasher.Verify(normalized, hash, salt, HashIterations);
+        return normalized is not null && PinHasher.Verify(normalized, hash, salt, iterations);
     }
 
     private static string Format(ReadOnlySpan<char> chars) =>
