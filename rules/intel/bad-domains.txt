@@ -1,0 +1,4 @@
+# Domaines dangereux de démonstration (.example n'existe pas sur Internet)
+malware-demo.example
+free-prizes.example
+evil-download.example

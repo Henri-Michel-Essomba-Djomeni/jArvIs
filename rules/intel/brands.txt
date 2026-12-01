@@ -1,0 +1,11 @@
+google.com
+microsoft.com
+apple.com
+paypal.com
+facebook.com
+instagram.com
+whatsapp.com
+amazon.com
+netflix.com
+orange.cm
+mtn.cm
