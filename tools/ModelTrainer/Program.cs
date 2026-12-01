@@ -22,8 +22,37 @@ static async Task<int> RunAsync(string[] args)
         switch (args[0])
         {
             case "generate":
-                Console.Error.WriteLine("generate : le générateur de jeu de données (DatasetGenerator) est la tâche T36 (Pilier B).");
-                return 1;
+            {
+                var seed = 42;
+                if (options.TryGetValue("seed", out var seedRaw) &&
+                    !int.TryParse(seedRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out seed))
+                {
+                    Console.Error.WriteLine($"Option --seed invalide : '{seedRaw}' (entier attendu).");
+                    return 1;
+                }
+
+                var total = 500;
+                if (options.TryGetValue("total", out var totalRaw) &&
+                    !int.TryParse(totalRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out total))
+                {
+                    Console.Error.WriteLine($"Option --total invalide : '{totalRaw}' (entier attendu).");
+                    return 1;
+                }
+
+                var summary = new DatasetGenerator().Generate(
+                    new JArvIs.Learning.Dataset.DatasetOptions(TotalExamples: total, Seed: seed),
+                    paths);
+
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"Jeu généré (graine {summary.Seed}) : {summary.TrainCount} train ({summary.TrainThreatCount} menaces, " +
+                    $"{summary.TrainNormalCount} normaux dont {summary.PreservedRealCount} réels), {summary.GoldCount} or " +
+                    $"({summary.GoldThreatCount} menaces, {summary.GoldNormalCount} normaux) " +
+                    $"[{(summary.GoldCreated ? "nouveau jeu or" : "jeu or conservé")}]."));
+                Console.WriteLine(
+                    $"Scénarios (train) : {string.Join(", ", summary.TrainCountsByScenario.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => $"{kv.Key}={kv.Value}"))}");
+                Console.WriteLine($"Fichiers : {summary.TrainFilePath} | {summary.GoldFilePath}");
+                return 0;
+            }
 
             case "label":
                 return await LabelAsync(paths, options);
@@ -145,7 +174,7 @@ static Dictionary<string, string> ParseOptions(string[] args)
 static void PrintHelp() => Console.WriteLine("""
     ModelTrainer : entraînement du modèle de risque jArvIs
 
-      generate                                   (T36, pas encore disponible)
+      generate [--seed <n>] [--total <n>]        génère train.jsonl et gold.jsonl (défaut : graine 42, 500)
       label --incident <guid> --verdict <v>      v = confirmed_threat ou false_positive
       train                                      entraîne, mesure, accepte ou refuse le modèle
       evaluate                                   mesure le modèle actif sur gold.jsonl
