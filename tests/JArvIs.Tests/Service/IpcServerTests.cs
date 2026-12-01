@@ -76,7 +76,7 @@ public class IpcServerTests
         }
     }
 
-    [Fact]
+        [Fact(Timeout = 60_000)]
     public async Task ConnectedClient_ReceivesNotificationsWithoutId()
     {
         var pipeName = "jarvis-test-" + Guid.NewGuid().ToString("N");
@@ -93,11 +93,12 @@ public class IpcServerTests
                 await Task.Delay(50, CancellationToken.None);
             Assert.Equal(1, broadcaster.ClientCount);
 
-            await broadcaster.NotifyAsync("StatusChanged", new { state = "Menace" }, CancellationToken.None);
-
             using var reader = new StreamReader(client, new UTF8Encoding(false));
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            var line = await reader.ReadLineAsync(cts.Token);
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var pending = reader.ReadLineAsync(cts.Token).AsTask();   // la lecture est déjà en cours quand on notifie
+
+            await broadcaster.NotifyAsync("StatusChanged", new { state = "Menace" }, CancellationToken.None);
+            var line = await pending;
 
             Assert.NotNull(line);
             using var document = JsonDocument.Parse(line);

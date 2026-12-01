@@ -21,6 +21,7 @@ mono_crash.*
 
 # Build results
 [Dd]ebug/
+!src/JArvIs.Service/Debug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
