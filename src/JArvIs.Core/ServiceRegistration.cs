@@ -29,6 +29,7 @@ public static class ServiceRegistration
         services.AddSingleton<IActionRepository, ActionRepository>();
         services.AddSingleton<IPendingConfirmationRepository, PendingConfirmationRepository>();
         services.AddSingleton<IFeedbackRepository, FeedbackRepository>();
+        services.AddSingleton<IRecoveryRepository, RecoveryRepository>();
         services.AddSingleton<IAdviceLogRepository, AdviceLogRepository>();
         services.AddSingleton<IQuarantineRepository, QuarantineRepository>();
         services.AddSingleton<IWhitelistRepository, WhitelistRepository>();
