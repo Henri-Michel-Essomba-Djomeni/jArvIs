@@ -235,4 +235,26 @@ public class RecoveryPolicyTests : IDisposable
         Assert.Equal(1, policy.LockoutMinutes);
         Assert.Equal(2, policy.TotpToleranceSteps);
     }
+    [Fact]
+    public void LoadOrCreate_writes_the_defaults_when_the_file_is_missing()
+    {
+        var path = Path.Combine(_folder, "sous-dossier", "recovery.json");
+
+        var policy = RecoveryPolicy.LoadOrCreate(path);
+
+        Assert.Equal(RecoveryPolicy.Default, policy);
+        Assert.True(File.Exists(path));
+        Assert.Equal(RecoveryPolicy.Default, RecoveryPolicy.Load(path));
+    }
+
+    [Fact]
+    public void LoadOrCreate_does_not_overwrite_an_existing_file()
+    {
+        var path = Write("""{ "maxAttempts": 5 }""");
+
+        var policy = RecoveryPolicy.LoadOrCreate(path);
+
+        Assert.Equal(5, policy.MaxAttempts);
+        Assert.Contains("5", File.ReadAllText(path));
+    }
 }

@@ -28,6 +28,25 @@ public sealed record RecoveryPolicy(
         }
     }
 
+    /// <summary>Lit le fichier ; s'il n'existe pas, l'écrit avec les valeurs par défaut (annexe B). Une erreur d'écriture est ignorée.</summary>
+    public static RecoveryPolicy LoadOrCreate(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, JsonSerializer.Serialize(
+                    Default, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Pas grave : Load renverra la politique par défaut.
+        }
+        return Load(path);
+    }
+
     /// <summary>PIN d'au moins 8 caractères, au moins un essai, au moins 1 minute, tolérance de 0 à 2 pas.</summary>
     public RecoveryPolicy Normalized() => this with
     {
