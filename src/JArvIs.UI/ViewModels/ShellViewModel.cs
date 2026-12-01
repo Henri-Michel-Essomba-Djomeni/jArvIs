@@ -28,7 +28,7 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             new PlaceholderPageViewModel("Tableau de bord"),
             new IncidentsViewModel(ipc),
-            new PlaceholderPageViewModel("Quarantaine"),
+            new QuarantineViewModel(ipc),
             new PlaceholderPageViewModel("Audit"),
             new ToolsViewModel(ipc),
             new PlaceholderPageViewModel("Assistant"),

@@ -7,7 +7,15 @@
         Background="{StaticResource BackgroundBrush}">
 
 	<Window.Resources>
-		<!-- Un ViewModel = une vue -->
+		<!-- Un ViewModel = une vue : chaque DataTemplate est un bloc séparé -->
+		<DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+			<views:DashboardView/>
+		</DataTemplate>
+
+		<DataTemplate DataType="{x:Type vm:QuarantineViewModel}">
+			<views:QuarantineView/>
+		</DataTemplate>
+
 		<DataTemplate DataType="{x:Type vm:ToolsViewModel}">
 			<views:ToolsView/>
 		</DataTemplate>
