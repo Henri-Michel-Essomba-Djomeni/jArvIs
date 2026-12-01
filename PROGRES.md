@@ -28,10 +28,12 @@ verte (664 réussis, 1 ignoré attendu, 2 min 04). Correctifs confirmés : tampo
 délai d'envoi dans `IpcBroadcaster`, `Timeout` sur les tests IPC.
 
 ## À faire, dans l'ordre
-1. `CorrelationWorker` (13.5). **BLOQUÉ PAR T27 `feature/intel-correlation` (Raïssa)** : corrélateur optionnel, test avec faux.
-   Le test D08 `CorrelationTests` est ignoré tant que le corrélateur manque.
+1. `CorrelationWorker` (13.5). **BLOQUÉ PAR T27 `feature/intel-correlation` (Raïssa)** : la branche distante existe, mais
+   n'est pas fusionnée dans `origin/develop` (vérifié le 01/12/2026 après `git fetch`, `origin/develop` à `0897cd6`) ;
+   `CorrelationWorker` reste un placeholder dans `develop`. Attendre la fusion, puis brancher `ICorrelator` + tests.
 2. T40 `feature/decision-ajustement-modele` (14.5) : ajustement de -15 à +15, plancher 70 si un finding Critical de
-   confiance 0,9 ou plus. **BLOQUÉ PAR T29 (Raïssa)** pour `JArvIs.Core/Contracts/IScoreAdjuster.cs` : s'il manque, s'arrêter.
+   confiance 0,9 ou plus. **Dépendance T29 présente dans `origin/develop`** (`IScoreAdjuster`, `MlScoreAdjuster`,
+   `NullScoreAdjuster`, tests) : non bloqué côté contrat.
 3. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
    Dépend de toutes les branches.
 
@@ -43,12 +45,15 @@ script `docs/outils/pdf_vers_markdown.py`, PDF non versionnés (`.gitignore`).
 (dont `ResponseIpcHandler`) ; `CacheRepository` sans cache de réputation (géré par `SqliteIntelCache`, D09) ;
 ligne T41 au suivi.
 
-## Dépendances (état de `origin/develop` au 01/12/2026)
-Fusionnées : `feature/d10-reponse-retour-arriere` (T09), `feature/d11-conseils-ami`, toutes les branches D01 à D03,
-D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`.
-**Non fusionnées** : `feature/intel-correlation` (T27, bloque l'étape 1), `feature/learning-modele-score` (T29, bloque T40),
-`feature/d04-analyse-email`, `feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`,
-`feature/tools-modeltrainer`, `feature/d12-recuperation-compte`, `feature/service-debug-injection` (courante).
+## Dépendances (état de `origin/develop` au 01/12/2026, après `git fetch`)
+`origin/develop` : `0897cd6` (fetch du 01/12/2026).
+Fusionnées/utiles dans develop : `feature/d10-reponse-retour-arriere` (T09), `feature/d11-conseils-ami`, toutes les branches D01 à D03,
+D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`, et contrats/impl T29
+(`IScoreAdjuster`, `MlScoreAdjuster`, `NullScoreAdjuster` présents dans develop).
+**Non fusionnées** (branches distantes non mergées dans `origin/develop`) : `feature/intel-correlation` (T27, bloque l'étape 1),
+`feature/learning-modele-score` (branche non mergée, mais artefacts T29 présents dans develop), `feature/d04-analyse-email`,
+`feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`, `feature/tools-modeltrainer`,
+`feature/d12-recuperation-compte`, `feature/service-debug-injection` (courante).
 
 ## Manuel (VM, terminal administrateur)
 Suspendre puis reprendre un programme compteur · créer puis retirer une règle pare-feu (`wf.msc`) ·
