@@ -50,4 +50,33 @@ public class AutonomyConfigProviderTests
 
         Assert.Equal(new AutonomyConfig(30, 60, false), provider.Get());
     }
+
+    [Fact]
+    public void Save_PersistsTheConfig_AndANewProviderReadsIt()
+    {
+        using var root = new TempRoot();
+        var (provider, _) = Create(root);
+
+        provider.Save(new AutonomyConfig(25, 75, false));
+
+        Assert.Equal(new AutonomyConfig(25, 75, false), provider.Get());
+        var paths = new JArvIsPaths(root.Path);
+        var another = new AutonomyConfigProvider(paths, NullLogger<AutonomyConfigProvider>.Instance);
+        Assert.Equal(new AutonomyConfig(25, 75, false), another.Get());
+    }
+
+    [Theory]
+    [InlineData(0, 70)]
+    [InlineData(70, 70)]
+    [InlineData(80, 50)]
+    [InlineData(40, 101)]
+    public void Save_WithInvalidValues_Throws(int observeBelow, int autoActFrom)
+    {
+        using var root = new TempRoot();
+        var (provider, _) = Create(root);
+
+        Assert.Throws<ArgumentException>(() => provider.Save(new AutonomyConfig(observeBelow, autoActFrom, true)));
+        Assert.Equal(new AutonomyConfig(), provider.Get());
+    }
+
 }

@@ -83,4 +83,24 @@ public sealed class AutonomyConfigProvider
             _logger.LogWarning(ex, "Impossible de créer autonomy.json : valeurs par défaut utilisées");
         }
     }
+
+    /// <summary>Valide puis écrit autonomy.json. Valeurs invalides : ArgumentException.</summary>
+    public void Save(AutonomyConfig config)
+    {
+        if (!(config.ObserveBelow > 0 && config.ObserveBelow < config.AutoActFrom && config.AutoActFrom <= 100))
+            throw new ArgumentException("Valeurs invalides : 0 < observeBelow < autoActFrom <= 100.", nameof(config));
+
+        lock (_lock)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            var temp = _file + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(
+                new AutonomyFile(config.ObserveBelow, config.AutoActFrom, config.AllowAutoActions), Json));
+            File.Move(temp, _file, overwrite: true);
+
+            _current = config;
+            _loadedWriteTime = File.GetLastWriteTimeUtc(_file);
+        }
+    }
+
 }

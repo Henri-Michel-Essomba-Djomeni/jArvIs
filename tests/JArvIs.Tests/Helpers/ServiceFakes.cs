@@ -1,6 +1,7 @@
 using System.Text.Json;
 using JArvIs.Core.Contracts;
 using JArvIs.Core.Models;
+using JArvIs.Core.Ipc;
 
 namespace JArvIs.Tests.Helpers;
 
@@ -97,4 +98,36 @@ internal sealed class FakeJournal : IJournal
 
     public Task<IReadOnlyList<JournalEntry>> QueryAsync(JournalQuery query, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<JournalEntry>>(Entries);
+}
+
+internal sealed class ErrorIpcHandler : IIpcHandler
+{
+    private readonly string _code;
+
+    public ErrorIpcHandler(string code) => _code = code;
+
+    public IReadOnlyCollection<string> MessageTypes => new[] { "Fail" };
+
+    public bool RequiresAdmin(string messageType) => false;
+
+    public Task<object?> HandleAsync(string messageType, JsonElement payload, CancellationToken ct) =>
+        throw new IpcException(_code);
+}
+
+internal sealed class FakeResponder : IResponder
+{
+    private readonly ActionResult _result;
+
+    public FakeResponder(bool success = true) =>
+        _result = new ActionResult(Guid.NewGuid(), success, success ? "ok" : "échec", false);
+
+    public List<ResponseRequest> Requests { get; } = new();
+
+    public Task<ActionResult> ExecuteAsync(ResponseRequest request, CancellationToken ct)
+    {
+        Requests.Add(request);
+        return Task.FromResult(_result);
+    }
+
+    public Task<ActionResult> UndoAsync(Guid actionId, CancellationToken ct) => Task.FromResult(_result);
 }
