@@ -21,4 +21,21 @@ public class ExplanationRegistrationTests
         Assert.Contains(provider.GetServices<IIpcHandler>(), h => h is AssistantIpcHandler);
         Assert.Contains(provider.GetServices<ILlmProvider>(), p => p is OnlineProvider);
     }
+
+    [Fact]
+    public void AddJArvIsIntelligence_RegistersOllamaAsTheFirstProvider_AndAsWarmup()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddJArvIsCore();
+        services.AddJArvIsIntelligence();
+        using var provider = services.BuildServiceProvider();
+
+        var ordered = provider.GetServices<ILlmProvider>().OrderBy(p => p.Order).ToList();
+
+        Assert.IsType<OllamaProvider>(ordered[0]);
+        Assert.IsType<OnlineProvider>(ordered[1]);
+        Assert.Same(provider.GetRequiredService<OllamaProvider>(), ordered[0]);
+        Assert.Same(ordered[0], Assert.Single(provider.GetServices<ILlmWarmup>()));
+    }
 }
