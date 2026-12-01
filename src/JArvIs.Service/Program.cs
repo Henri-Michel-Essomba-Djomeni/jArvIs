@@ -11,6 +11,7 @@ using JArvIs.Response;
 using JArvIs.Sensors;
 using JArvIs.Service;
 using JArvIs.Service.Ipc;
+using JArvIs.Service.Orchestration;
 using JArvIs.Service.Workers;
 using JArvIs.Core.Ipc;
 
@@ -32,12 +33,18 @@ builder.Services.AddSingleton<IIpcHandler, CoreIpcHandler>();
 builder.Services.AddSingleton<IIpcHandler, IncidentIpcHandler>();
 builder.Services.AddSingleton<IIpcHandler, QuarantineIpcHandler>();
 builder.Services.AddSingleton<IIpcHandler, ConfigIpcHandler>();
+builder.Services.AddSingleton<IIpcHandler, ResponseIpcHandler>();
 #if DEBUG
 builder.Services.AddSingleton<IIpcHandler, JArvIs.Service.Debug.DebugIpcHandler>();
 #endif
 
 builder.Services.AddSingleton<IpcBroadcaster>();
 builder.Services.AddSingleton<IIpcNotifier>(sp => sp.GetRequiredService<IpcBroadcaster>());
+
+// Orchestration de la réponse (11.7).
+builder.Services.AddSingleton<IProcessStartTimeProvider, SystemProcessStartTimeProvider>();
+builder.Services.AddSingleton<EvidenceWriter>();
+builder.Services.AddSingleton<ResponseOrchestrator>();
 
 builder.Services.AddHostedService<SensorHost>();
 builder.Services.AddHostedService<EventDispatcher>();
