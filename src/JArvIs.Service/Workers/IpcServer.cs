@@ -19,13 +19,16 @@ public sealed class IpcServer : BackgroundService
     private readonly IpcDispatcher _dispatcher;
     private readonly ILogger<IpcServer> _logger;
     private readonly string _pipeName;
+    private readonly IpcBroadcaster? _broadcaster;
     private readonly ConcurrentDictionary<Task, byte> _clients = new();
 
-    public IpcServer(IpcDispatcher dispatcher, ILogger<IpcServer> logger, string pipeName = DefaultPipeName)
+    public IpcServer(IpcDispatcher dispatcher, ILogger<IpcServer> logger, string pipeName = DefaultPipeName,
+        IpcBroadcaster? broadcaster = null)
     {
         _dispatcher = dispatcher;
         _logger = logger;
         _pipeName = pipeName;
+        _broadcaster = broadcaster;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -73,6 +76,7 @@ public sealed class IpcServer : BackgroundService
         security.AddAccessRule(new PipeAccessRule(
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
             PipeAccessRights.FullControl, AccessControlType.Allow));
+
         // Le créateur doit pouvoir ouvrir d'autres instances du tube (sinon un seul client à la fois).
         using var current = WindowsIdentity.GetCurrent();
         if (current.User is { } owner)
@@ -80,7 +84,7 @@ public sealed class IpcServer : BackgroundService
 
         return NamedPipeServerStreamAcl.Create(
             _pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 65536, 65536, security);   // tampons : une petite écriture ne bloque plus
     }
 
     private async Task HandleClientAsync(NamedPipeServerStream pipe, CancellationToken ct)
@@ -95,6 +99,23 @@ public sealed class IpcServer : BackgroundService
                     AutoFlush = true,
                     NewLine = "\n"
                 };
+                using var writeLock = new SemaphoreSlim(1, 1);
+
+                // Réponses et notifications partagent le même tube : une seule écriture à la fois.
+                async Task SendAsync(string json, CancellationToken token)
+                {
+                    await writeLock.WaitAsync(token);
+                    try
+                    {
+                        await writer.WriteLineAsync(json.AsMemory(), token);
+                    }
+                    finally
+                    {
+                        writeLock.Release();
+                    }
+                }
+
+                using var registration = _broadcaster?.Register(SendAsync);
 
                 while (pipe.IsConnected && !ct.IsCancellationRequested)
                 {
@@ -103,7 +124,7 @@ public sealed class IpcServer : BackgroundService
                     if (string.IsNullOrWhiteSpace(line)) continue;
 
                     var response = await _dispatcher.DispatchAsync(line, () => IsAdmin(pipe), ct);
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(response, IpcJson.Options).AsMemory(), ct);
+                    await SendAsync(JsonSerializer.Serialize(response, IpcJson.Options), ct);
                 }
             }
         }

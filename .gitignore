@@ -21,6 +21,7 @@ mono_crash.*
 
 # Build results
 [Dd]ebug/
+!src/JArvIs.Service/Debug/
 [Dd]ebugPublic/
 [Rr]elease/
 [Rr]eleases/
@@ -482,6 +483,10 @@ $RECYCLE.BIN/
 
 # Windows shortcuts
 *.lnk
+
+# Dossier de conception : les PDF ne sont pas versionnés (dépôt public).
+# Les chapitres sont convertis en Markdown dans docs/dossier (voir docs/outils).
+*.pdf
 
 # Vim temporary swap files
 *.swp

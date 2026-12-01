@@ -19,7 +19,8 @@ public static class ServiceRegistration
         services.AddSingleton(_ => new RecentEvents());
 
         services.AddSingleton(_ => new JArvIsPaths());
-        services.AddSingleton<IModuleSwitch, ModuleSwitch>();
+        services.AddSingleton<ModuleSwitch>();
+        services.AddSingleton<IModuleSwitch>(sp => sp.GetRequiredService<ModuleSwitch>());
 
         services.AddSingleton<Database>();
         services.AddSingleton<Migrator>();

@@ -4,10 +4,15 @@ using JArvIs.Core.Paths;
 
 namespace JArvIs.Core.Config;
 
-/// <summary>Lit config/modules.json ; un code absent vaut « activé ». Relit le fichier s'il change.</summary>
+/// <summary>Lit et écrit config/modules.json ; un code absent vaut « activé ». Relit le fichier s'il change.</summary>
 public sealed class ModuleSwitch : IModuleSwitch
 {
     private const long CheckIntervalMs = 2000;
+
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+
+    /// <summary>Les douze modules, de D01 à D12.</summary>
+    public static IReadOnlyList<string> Codes { get; } = Enumerable.Range(1, 12).Select(i => $"D{i:00}").ToArray();
 
     private readonly string _file;
     private readonly object _lock = new();
@@ -22,15 +27,48 @@ public sealed class ModuleSwitch : IModuleSwitch
     {
         lock (_lock)
         {
-            Refresh();
+            Refresh(force: false);
             return !_flags.TryGetValue(moduleCode, out var enabled) || enabled;
         }
     }
 
-    private void Refresh()
+    public IReadOnlyList<(string Code, bool Enabled)> GetAll()
+    {
+        lock (_lock)
+        {
+            Refresh(force: false);
+            return Codes.Select(code => (code, !_flags.TryGetValue(code, out var enabled) || enabled)).ToList();
+        }
+    }
+
+    /// <summary>Active ou désactive un module et l'écrit dans modules.json. Code inconnu : ArgumentException.</summary>
+    public void SetEnabled(string moduleCode, bool enabled)
+    {
+        var code = Codes.FirstOrDefault(c => string.Equals(c, moduleCode, StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException($"Module inconnu : {moduleCode}", nameof(moduleCode));
+
+        lock (_lock)
+        {
+            Refresh(force: true);
+            var updated = new Dictionary<string, bool>(_flags, StringComparer.OrdinalIgnoreCase) { [code] = enabled };
+
+            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+            var temp = _file + ".tmp";
+            var ordered = updated.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value);
+            File.WriteAllText(temp, JsonSerializer.Serialize(ordered, WriteOptions));
+            File.Move(temp, _file, overwrite: true);
+
+            _flags = updated;
+            _loadedWriteTime = File.GetLastWriteTimeUtc(_file);
+            _lastCheck = Environment.TickCount64;
+            _checkedOnce = true;
+        }
+    }
+
+    private void Refresh(bool force)
     {
         var now = Environment.TickCount64;
-        if (_checkedOnce && now - _lastCheck < CheckIntervalMs) return;
+        if (!force && _checkedOnce && now - _lastCheck < CheckIntervalMs) return;
         _lastCheck = now;
         _checkedOnce = true;
 
