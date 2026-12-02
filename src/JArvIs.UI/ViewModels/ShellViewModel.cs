@@ -24,14 +24,25 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         _ipc = ipc;
 
+        // NOUVEAU : ces deux écrans sont créés à part pour pouvoir les relier.
+        var incidents = new IncidentsViewModel(ipc);
+        var assistant = new AssistantViewModel(ipc);
+
+        // Clic sur « Demander à l'assistant » : on affiche l'écran Assistant sur cet incident.
+        incidents.AskAssistantRequested = async incidentId =>
+        {
+            SelectedPage = assistant;
+            await assistant.ShowIncidentAsync(incidentId);
+        };
+
         Pages = new ObservableCollection<PageViewModel>
         {
             new DashboardViewModel(ipc),
-            new IncidentsViewModel(ipc),
+            incidents,
             new QuarantineViewModel(ipc),
             new AuditViewModel(ipc),
             new ToolsViewModel(ipc),
-            new AssistantViewModel(ipc),
+            assistant,
             new RecoveryViewModel(ipc),
             new SettingsViewModel(ipc),
             new LearningViewModel(ipc),

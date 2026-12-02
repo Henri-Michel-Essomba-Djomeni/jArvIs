@@ -26,8 +26,15 @@ public sealed partial class IncidentsViewModel : PageViewModel
         MessageBox.Show(message, "jArvIs : confirmation", MessageBoxButton.YesNo, MessageBoxImage.Warning)
         == MessageBoxResult.Yes;
 
+    // NOUVEAU : appelée quand l'utilisateur clique « Demander à l'assistant ».
+    // Le ShellViewModel la branche pour ouvrir l'écran Assistant. Reste null dans les tests.
+    public Action<Guid>? AskAssistantRequested { get; set; }
+
     [ObservableProperty] private string _selectedFilter = "Tous";
-    [ObservableProperty] private IncidentRowDto? _selectedIncident;
+
+    // NOUVEAU : NotifyCanExecuteChangedFor, pour que le bouton s'active dès qu'un incident est choisi.
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AskAssistantCommand))]
+    private IncidentRowDto? _selectedIncident;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ApproveCommand))]
@@ -138,6 +145,17 @@ public sealed partial class IncidentsViewModel : PageViewModel
         {
             ErrorMessage = $"Impossible de charger le détail ({ex.Message}).";
         }
+    }
+
+    // ---- NOUVEAU : bouton « Demander à l'assistant » ----
+
+    private bool CanAskAssistant() => SelectedIncident is not null;
+
+    [RelayCommand(CanExecute = nameof(CanAskAssistant))]
+    private void AskAssistant()
+    {
+        if (SelectedIncident is null) return;
+        AskAssistantRequested?.Invoke(SelectedIncident.Id);
     }
 
     // ---- Décisions de l'utilisateur (UserDecision, annexe F) ----
