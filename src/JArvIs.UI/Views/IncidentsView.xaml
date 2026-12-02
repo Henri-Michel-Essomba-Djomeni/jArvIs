@@ -86,7 +86,7 @@
 					</ItemsControl.ItemTemplate>
 				</ItemsControl>
 				<TextBlock Text="Chronologie" Margin="0,16,0,4" FontSize="14"
-		   Foreground="{StaticResource AccentBrush}"/>
+                           Foreground="{StaticResource AccentBrush}"/>
 				<ItemsControl ItemsSource="{Binding Report.Chronology}">
 					<ItemsControl.ItemTemplate>
 						<DataTemplate>
@@ -115,6 +115,9 @@
                             Width="110" Padding="0,8" Margin="0,0,12,0"/>
 					<Button Content="Arrêter le processus" Command="{Binding TerminateCommand}"
                             Padding="12,8" Background="{StaticResource DangerBrush}" Foreground="White"/>
+					<!-- NOUVEAU : ouvre l'écran Assistant sur cet incident -->
+					<Button Content="Demander à l'assistant" Command="{Binding AskAssistantCommand}"
+                            Padding="12,8" Margin="12,0,0,0"/>
 				</StackPanel>
 				<TextBlock Text="{Binding ActionMessage}" TextWrapping="Wrap" Margin="0,12,0,0"
                            Foreground="{StaticResource AccentBrush}"/>

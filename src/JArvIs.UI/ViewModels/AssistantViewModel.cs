@@ -89,7 +89,15 @@ public sealed partial class AssistantViewModel : PageViewModel
             // La liste reste celle d'avant : « Dernier incident » suffit pour poser une question.
         }
     }
-
+    /// <summary>
+    /// Ouvre l'assistant sur un incident précis (bouton « Demander à l'assistant » de l'écran Incidents).
+    /// On recharge d'abord la liste, car l'incident peut être plus récent que celle affichée.
+    /// </summary>
+    public async Task ShowIncidentAsync(Guid incidentId)
+    {
+        await LoadIncidentsAsync();
+        SelectedIncident = Incidents.FirstOrDefault(i => i.Id == incidentId) ?? LastIncident;
+    }
     [RelayCommand]
     private async Task AskAsync()
     {
