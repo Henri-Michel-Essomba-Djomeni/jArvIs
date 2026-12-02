@@ -1,6 +1,7 @@
 ﻿using JArvIs.Core.Contracts;
 using JArvIs.Response.D12;
 using JArvIs.Response.Network;
+using JArvIs.Response.Processes;
 using JArvIs.Response.Quarantine;
 using JArvIs.Response.Safety;
 using Microsoft.Extensions.DependencyInjection;
@@ -18,6 +19,9 @@ public static class ServiceRegistration
         services.AddSingleton<IProcessRunner, ProcessRunner>();
         services.AddSingleton<FirewallController>();
         services.AddSingleton<IActionHandler, FirewallHandler>();
+
+        services.AddSingleton<ProcessController>();
+        services.AddSingleton<IActionHandler, ProcessHandler>();
 
         services.AddSingleton<PreconditionChecker>();
         services.AddSingleton<IResponder, Responder>();
