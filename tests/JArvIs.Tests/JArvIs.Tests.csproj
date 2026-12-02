@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\JArvIs.Decision\JArvIs.Decision.csproj" />
     <ProjectReference Include="..\..\src\JArvIs.Detection\JArvIs.Detection.csproj" />
     <ProjectReference Include="..\..\src\JArvIs.Intelligence\JArvIs.Intelligence.csproj" />
+    <ProjectReference Include="..\..\src\JArvIs.Learning\JArvIs.Learning.csproj" />
     <ProjectReference Include="..\..\src\JArvIs.Response\JArvIs.Response.csproj" />
     <ProjectReference Include="..\..\src\JArvIs.Sensors\JArvIs.Sensors.csproj" />
     <ProjectReference Include="..\..\src\JArvIs.Service\JArvIs.Service.csproj" />

@@ -1,0 +1,125 @@
+<UserControl x:Class="JArvIs.UI.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+        <Style x:Key="HideWhenNull" TargetType="TextBlock">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=Text}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="16"/>
+            <Setter Property="Margin" Value="0,12,0,0"/>
+        </Style>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0" IsEnabled="{Binding IsConnected}">
+            <TextBlock Text="Paramètres" FontSize="28" Foreground="{StaticResource TextBrush}"/>
+
+            <!-- Autonomie -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Mode de réponse" FontSize="18" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{StaticResource TextBrush}" Opacity="0.7"
+                               Text="En mode Assistance, jArvIs ne fait jamais d'action seul : il propose et vous décidez."/>
+                    <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" Padding="6"/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Observer seulement sous le score" Foreground="{StaticResource TextBrush}"/>
+                            <TextBox Text="{Binding ObserveBelowText, UpdateSourceTrigger=PropertyChanged}" Padding="6" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Agir automatiquement à partir du score" Foreground="{StaticResource TextBrush}"/>
+                            <TextBox Text="{Binding AutoActFromText, UpdateSourceTrigger=PropertyChanged}" Padding="6" Margin="0,3,0,0"/>
+                        </StackPanel>
+                    </Grid>
+                    <Button Content="Enregistrer" Padding="14,6" Margin="0,12,0,0" HorizontalAlignment="Left"
+                            Command="{Binding SaveAutonomyCommand}"/>
+                    <TextBlock Text="{Binding AutonomyMessage}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource AccentBrush}" Style="{StaticResource HideWhenNull}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- Modules -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="Modules" FontSize="18" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock Text="Chargement…" Foreground="{StaticResource AccentBrush}" Margin="0,6,0,0"
+                               Visibility="{Binding IsLoadingModules, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock Text="{Binding ModulesMessage}" Margin="0,6,0,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource AccentBrush}" Style="{StaticResource HideWhenNull}"/>
+                    <ItemsControl ItemsSource="{Binding Modules}" Margin="0,6,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled}" Margin="0,4"
+                                          Foreground="{StaticResource TextBrush}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Journal -->
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Journal" FontSize="18" Foreground="{StaticResource TextBrush}"/>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding Categories}"
+                                  SelectedItem="{Binding SelectedCategory}" Padding="6" MinWidth="120"/>
+                        <Button Grid.Column="2" Content="Actualiser" Margin="8,0,0,0" Padding="12,4"
+                                Command="{Binding LoadJournalCommand}"/>
+                    </Grid>
+                    <TextBlock Text="Chargement…" Foreground="{StaticResource AccentBrush}" Margin="0,8,0,0"
+                               Visibility="{Binding IsLoadingJournal, Converter={StaticResource BoolToVisibility}}"/>
+                    <TextBlock Text="{Binding JournalError}" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource DangerBrush}" Style="{StaticResource HideWhenNull}"/>
+                    <TextBlock Text="Aucune entrée de journal pour cette catégorie." Margin="0,8,0,0"
+                               Foreground="{StaticResource TextBrush}" Opacity="0.7"
+                               Visibility="{Binding JournalIsEmpty, Converter={StaticResource BoolToVisibility}}"/>
+                    <ItemsControl ItemsSource="{Binding Journal}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock TextWrapping="Wrap" Margin="0,2">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Level}" Value="Warning">
+                                                    <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                    <Run Text="{Binding TimeText, Mode=OneWay}"/>
+                                    <Run Text=" · "/>
+                                    <Run Text="{Binding Category, Mode=OneWay}"/>
+                                    <Run Text=" · "/>
+                                    <Run Text="{Binding Message, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

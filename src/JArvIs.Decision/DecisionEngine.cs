@@ -17,25 +17,32 @@ public sealed class DecisionEngine : IDecisionEngine
     private readonly ProtectedTargets _protected;
     private readonly IProcessResolver _processes;
     private readonly RecentEvents _recent;
+    private readonly IScoreAdjuster? _adjuster;
 
     public DecisionEngine(RiskScorer scorer, ActionPlanner planner, ProtectedTargets protectedTargets,
-        IProcessResolver processes, RecentEvents recent)
+        IProcessResolver processes, RecentEvents recent, IScoreAdjuster? adjuster = null)
     {
         _scorer = scorer;
         _planner = planner;
         _protected = protectedTargets;
         _processes = processes;
         _recent = recent;
+        _adjuster = adjuster;
     }
 
     public DecisionModel Decide(Incident incident, IReadOnlyList<Finding> findings, AutonomyConfig config)
     {
         var breakdown = _scorer.Compute(findings);
-        var targets = ResolveTargets(incident);
-        var plan = _planner.Plan(breakdown.Score, targets, config);
+        var adjustment = Math.Clamp(_adjuster?.Adjust(incident, findings, breakdown.Score) ?? 0, -15, 15);
+        var score = Math.Clamp(breakdown.Score + adjustment, 0, 100);
+        if (!breakdown.ForcedZero && findings.Any(f => f.Severity == Severity.Critical && f.Confidence >= 0.9))
+            score = Math.Max(score, 70);
 
-        return new DecisionModel(incident.Id, breakdown.Score, plan.Actions, plan.RequiresUserConfirmation,
-            BuildReasoning(breakdown, findings, plan));
+        var targets = ResolveTargets(incident);
+        var plan = _planner.Plan(score, targets, config);
+
+        return new DecisionModel(incident.Id, score, plan.Actions, plan.RequiresUserConfirmation,
+            BuildReasoning(breakdown, findings, plan, score, adjustment));
     }
 
     private IncidentTargets ResolveTargets(Incident incident)
@@ -66,7 +73,8 @@ public sealed class DecisionEngine : IDecisionEngine
             .ToList();
     }
 
-    private static string BuildReasoning(ScoreBreakdown breakdown, IReadOnlyList<Finding> findings, PlanOutcome plan)
+    private static string BuildReasoning(ScoreBreakdown breakdown, IReadOnlyList<Finding> findings, PlanOutcome plan,
+        int score, int adjustment)
     {
         var details = new List<string>();
 
@@ -80,6 +88,8 @@ public sealed class DecisionEngine : IDecisionEngine
         if (Has("D01-TRUST-MS-SIGNED")) details.Add("signé Microsoft");
         if (Has("D09-REP-CLEAN")) details.Add("réputation saine");
         if (breakdown.ForcedZero) details.Add("hash connu sûr");
+        if (adjustment != 0)
+            details.Add($"ajustement du modèle: {adjustment:+#;-#;0}");
 
         details.Add(plan.Mode switch
         {
@@ -91,6 +101,6 @@ public sealed class DecisionEngine : IDecisionEngine
             _ => "observation seule"
         });
 
-        return $"Score {breakdown.Score} : {string.Join(" ; ", details)}.";
+        return $"Score {score} : {string.Join(" ; ", details)}.";
     }
 }

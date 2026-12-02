@@ -4,6 +4,7 @@
 //   EventInjector connection --pid 4242 [--remote 203.0.113.50] [--port 4444] [--image C:\x.exe]
 //   EventInjector device --root C:\jarvis-lab\fake-usb [--serial ABC123] [--label USB] [--fs FAT32]
 // Options communes : --repeat N (defaut 1), --delay MS entre deux envois (defaut 0), --pipe NOM (defaut jarvis-ipc)
+// Marquage pour le jeu de donnees : --scenario S2 (Data["Scenario"]) et --run N (Data["ReplayId"], defaut = identifiant de cette execution)
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
@@ -37,6 +38,7 @@ for (var i = 0; i < repeat; i++)
     try
     {
         ev = command == "connection" ? BuildConnection(opts, i) : BuildDevice(opts, i);
+        ev = Tag(ev, opts);
     }
     catch (ArgumentException ex)
     {
@@ -51,12 +53,29 @@ for (var i = 0; i < repeat; i++)
 
 return failures == 0 ? 0 : 1;
 
+static SecurityEvent Tag(SecurityEvent ev, Dictionary<string, string> o)
+{
+    // Marque l'evenement avec son scenario et son numero de rejeu (lus par le jeu de donnees).
+    // Ces cles servent a regrouper les incidents ; elles ne doivent pas devenir des caracteristiques du modele.
+    var data = new Dictionary<string, string>(ev.Data);
+    var hasScenario = o.TryGetValue("scenario", out var scenario) && scenario.Length > 0 && scenario != "true";
+    if (hasScenario) data["Scenario"] = scenario!.ToUpperInvariant();
+
+    if (o.TryGetValue("run", out var run) && run.Length > 0 && run != "true")
+        data["ReplayId"] = run;
+    else if (hasScenario)
+        data["ReplayId"] = Process.GetCurrentProcess().StartTime.ToUniversalTime().ToString("yyyyMMddHHmmss");
+
+    return ev with { Data = data };
+}
+
 static void Usage()
 {
     Console.WriteLine("EventInjector (VM de test, service en Debug, terminal administrateur)");
     Console.WriteLine("  connection --pid N [--remote IP] [--port P] [--image CHEMIN]");
     Console.WriteLine("  device --root DOSSIER [--serial S] [--label L] [--fs FS]");
     Console.WriteLine("  Communes : --repeat N  --delay MS  --pipe NOM");
+    Console.WriteLine("  Marquage : --scenario S2  --run N   (ajoute Data[Scenario] et Data[ReplayId])");
 }
 
 static Dictionary<string, string> ParseOptions(string[] a)

@@ -1,0 +1,21 @@
+Return-Path: <newsletter@ecole-exemple.example>
+Authentication-Results: mx.jarvis-lab.example; spf=pass; dkim=pass; dmarc=pass
+From: "Secretariat Ecole Exemple" <secretariat@ecole-exemple.example>
+Reply-To: <secretariat@ecole-exemple.example>
+To: etudiant@jarvis-lab.example
+Subject: Planning de la semaine prochaine
+Date: Sat, 28 Nov 2026 10:00:00 +0100
+Message-ID: <legit-demo-001@ecole-exemple.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html>
+<body>
+<p>Bonjour,</p>
+<p>Le planning de la semaine prochaine est disponible sur le site de l'école :
+<a href="https://www.ecole-exemple.example/planning">https://www.ecole-exemple.example/planning</a></p>
+<p>Bonne fin de semaine.</p>
+<p>Le secrétariat</p>
+</body>
+</html>

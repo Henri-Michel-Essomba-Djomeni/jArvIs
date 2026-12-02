@@ -1,0 +1,127 @@
+﻿<UserControl x:Class="JArvIs.UI.Views.IncidentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:JArvIs.UI.Converters">
+	<UserControl.Resources>
+		<conv:ScoreToBrushConverter x:Key="ScoreBrush"/>
+		<BooleanToVisibilityConverter x:Key="BoolToVis"/>
+	</UserControl.Resources>
+
+	<Grid>
+		<Grid.ColumnDefinitions>
+			<ColumnDefinition Width="340"/>
+			<ColumnDefinition Width="*"/>
+		</Grid.ColumnDefinitions>
+
+		<!-- Liste des incidents -->
+		<Grid Grid.Column="0" Margin="0,0,16,0">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto"/>
+				<RowDefinition Height="*"/>
+			</Grid.RowDefinitions>
+
+			<ComboBox Grid.Row="0" Margin="0,0,0,8"
+                      ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}"/>
+
+			<ListBox Grid.Row="1" ItemsSource="{Binding Incidents}" SelectedItem="{Binding SelectedIncident}"
+                     Background="{StaticResource SurfaceBrush}" BorderThickness="0">
+				<ListBox.ItemTemplate>
+					<DataTemplate>
+						<StackPanel Orientation="Horizontal" Margin="4">
+							<TextBlock Text="{Binding RiskScore}" Width="40" FontSize="20" FontWeight="Bold"
+                                       Foreground="{Binding RiskScore, Converter={StaticResource ScoreBrush}}"/>
+							<StackPanel>
+								<TextBlock Text="{Binding Label}" Foreground="{StaticResource TextBrush}"/>
+								<TextBlock Foreground="{StaticResource AccentBrush}" FontSize="12">
+									<Run Text="{Binding Status, Mode=OneWay}"/>
+									<Run Text=" · "/>
+									<Run Text="{Binding UpdatedAt, StringFormat='dd/MM HH:mm:ss', Mode=OneWay}"/>
+								</TextBlock>
+							</StackPanel>
+						</StackPanel>
+					</DataTemplate>
+				</ListBox.ItemTemplate>
+			</ListBox>
+
+			<!-- États : chargement, erreur, vide, aucun résultat -->
+			<TextBlock Grid.Row="1" Text="Chargement…" Foreground="{StaticResource AccentBrush}" Margin="12"
+                       VerticalAlignment="Top"
+                       Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"/>
+			<TextBlock Grid.Row="1" Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}"
+                       TextWrapping="Wrap" Margin="12" VerticalAlignment="Bottom"/>
+			<TextBlock Grid.Row="1" Text="Aucun incident pour le moment." Foreground="{StaticResource TextBrush}"
+                       Margin="12" VerticalAlignment="Top"
+                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}"/>
+			<TextBlock Grid.Row="1" Text="Aucun incident ne correspond au filtre."
+                       Foreground="{StaticResource TextBrush}" Margin="12" VerticalAlignment="Top"
+                       Visibility="{Binding NoMatch, Converter={StaticResource BoolToVis}}"/>
+		</Grid>
+
+		<!-- Détail de l'incident sélectionné -->
+		<ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+			<StackPanel>
+				<TextBlock Text="{Binding Report.Incident.SubjectPath}" FontSize="16" TextWrapping="Wrap"
+                           Foreground="{StaticResource TextBrush}"/>
+
+				<TextBlock Text="Décision" Margin="0,12,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+				<TextBlock Text="{Binding Report.Decision.RiskScore, StringFormat='Score : {0} / 100'}"
+                           Foreground="{Binding Report.Decision.RiskScore, Converter={StaticResource ScoreBrush}}"/>
+				<TextBlock Text="{Binding Report.Decision.Reasoning}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Foreground="{StaticResource TextBrush}"/>
+
+				<TextBlock Text="Findings" Margin="0,16,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+				<ItemsControl ItemsSource="{Binding Report.Findings}">
+					<ItemsControl.ItemTemplate>
+						<DataTemplate>
+							<TextBlock TextWrapping="Wrap" Margin="0,2" Foreground="{StaticResource TextBrush}">
+								<Run Text="{Binding RuleId, Mode=OneWay}" FontWeight="Bold"/>
+								<Run Text=" ("/>
+								<Run Text="{Binding SeverityText, Mode=OneWay}"/>
+								<Run Text=") "/>
+								<Run Text="{Binding Summary, Mode=OneWay}"/>
+							</TextBlock>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+				<TextBlock Text="Chronologie" Margin="0,16,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+				<ItemsControl ItemsSource="{Binding Report.Chronology}">
+					<ItemsControl.ItemTemplate>
+						<DataTemplate>
+							<TextBlock Text="{Binding Line}" TextWrapping="Wrap" Margin="0,2"
+                                       Foreground="{StaticResource TextBrush}"/>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+
+				<TextBlock Text="Actions effectuées" Margin="0,16,0,4" FontSize="14"
+                           Foreground="{StaticResource AccentBrush}"/>
+				<ItemsControl ItemsSource="{Binding Report.Actions}">
+					<ItemsControl.ItemTemplate>
+						<DataTemplate>
+							<TextBlock Text="{Binding Message}" TextWrapping="Wrap" Margin="0,2"
+                                       Foreground="{StaticResource TextBrush}"/>
+						</DataTemplate>
+					</ItemsControl.ItemTemplate>
+				</ItemsControl>
+
+				<!-- Décisions de l'utilisateur -->
+				<StackPanel Orientation="Horizontal" Margin="0,24,0,0">
+					<Button Content="Autoriser" Command="{Binding ApproveCommand}"
+                            Width="110" Padding="0,8" Margin="0,0,12,0"/>
+					<Button Content="Refuser" Command="{Binding RefuseCommand}"
+                            Width="110" Padding="0,8" Margin="0,0,12,0"/>
+					<Button Content="Arrêter le processus" Command="{Binding TerminateCommand}"
+                            Padding="12,8" Background="{StaticResource DangerBrush}" Foreground="White"/>
+					<!-- NOUVEAU : ouvre l'écran Assistant sur cet incident -->
+					<Button Content="Demander à l'assistant" Command="{Binding AskAssistantCommand}"
+                            Padding="12,8" Margin="12,0,0,0"/>
+				</StackPanel>
+				<TextBlock Text="{Binding ActionMessage}" TextWrapping="Wrap" Margin="0,12,0,0"
+                           Foreground="{StaticResource AccentBrush}"/>
+			</StackPanel>
+		</ScrollViewer>
+	</Grid>
+</UserControl>

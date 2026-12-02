@@ -1,0 +1,116 @@
+<UserControl x:Class="JArvIs.UI.Views.ToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="0,0,12,0" IsEnabled="{Binding IsConnected}">
+            <TextBlock Text="Outils" FontSize="28" Foreground="{StaticResource TextBrush}"/>
+            <TextBlock Text="Service injoignable : les outils sont désactivés." Margin="0,8,0,0"
+                       Foreground="{StaticResource DangerBrush}">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+
+            <!-- Fichier -->
+            <TextBlock Text="Analyser un fichier" Margin="0,20,0,4" FontSize="16" Foreground="{StaticResource AccentBrush}"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding FilePath, UpdateSourceTrigger=PropertyChanged}" Padding="6"/>
+                <Button Grid.Column="1" Content="Parcourir…" Margin="8,0,0,0" Padding="12,6" Click="BrowseFile_Click"/>
+                <Button Grid.Column="2" Content="Analyser" Margin="8,0,0,0" Padding="12,6" Command="{Binding ScanFileCommand}"/>
+            </Grid>
+
+            <!-- Adresse -->
+            <TextBlock Text="Vérifier un lien" Margin="0,20,0,4" FontSize="16" Foreground="{StaticResource AccentBrush}"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding Url, UpdateSourceTrigger=PropertyChanged}" Padding="6"/>
+                <Button Grid.Column="1" Content="Vérifier" Margin="8,0,0,0" Padding="12,6" Command="{Binding CheckUrlCommand}"/>
+            </Grid>
+            <CheckBox Content="Surveiller le presse-papiers (adresses web copiées)" Margin="0,8,0,0"
+                      Foreground="{StaticResource TextBrush}" IsChecked="{Binding ClipboardWatch}"/>
+            <TextBlock Text="{Binding ClipboardResult}" Margin="20,4,0,0" Foreground="{StaticResource TextBrush}"
+                       TextWrapping="Wrap"/>
+
+            <!-- E-mail -->
+            <TextBlock Text="Analyser un e-mail (.eml)" Margin="0,20,0,4" FontSize="16" Foreground="{StaticResource AccentBrush}"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding EmailPath, UpdateSourceTrigger=PropertyChanged}" Padding="6"/>
+                <Button Grid.Column="1" Content="Parcourir…" Margin="8,0,0,0" Padding="12,6" Click="BrowseEmail_Click"/>
+                <Button Grid.Column="2" Content="Analyser" Margin="8,0,0,0" Padding="12,6" Command="{Binding AnalyzeEmailCommand}"/>
+            </Grid>
+
+            <!-- Résultat -->
+            <Border Background="{StaticResource SurfaceBrush}" Margin="0,24,0,0" Padding="16" CornerRadius="6">
+                <StackPanel>
+                    <TextBlock Text="{Binding Message}" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Verdict}" FontSize="22" FontWeight="SemiBold" Margin="0,8,0,0">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Verdict}" Value="Dangereux">
+                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Verdict}" Value="Suspect">
+                                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Verdict}" Value="Rien d'anormal">
+                                        <Setter Property="Foreground" Value="{StaticResource GoodBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <ItemsControl ItemsSource="{Binding Findings}" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,6,0,0">
+                                    <TextBlock Foreground="{StaticResource AccentBrush}">
+                                        <Run Text="{Binding RuleId, Mode=OneTime}"/>
+                                        <Run Text=" · "/>
+                                        <Run Text="{Binding Severity, Mode=OneTime}"/>
+                                        <Run Text=" · confiance "/>
+                                        <Run Text="{Binding Confidence, Mode=OneTime}"/>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <ProgressBar IsIndeterminate="True" Height="4" Margin="0,12,0,0">
+                        <ProgressBar.Style>
+                            <Style TargetType="ProgressBar">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ProgressBar.Style>
+                    </ProgressBar>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

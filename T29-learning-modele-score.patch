@@ -1,0 +1,932 @@
+From 5340f82b86adae3b3316e511e3c196afc1465453 Mon Sep 17 00:00:00 2001
+From: Kam Raissa <raissa@example.invalid>
+Date: Mon, 30 Nov 2026 22:36:58 +0100
+Subject: [PATCH] =?UTF-8?q?feat(learning):=20extraction=20des=20caract?=
+ =?UTF-8?q?=C3=A9ristiques,=20mod=C3=A8le=20ML.NET=20et=20MlScoreAdjuster?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- IScoreAdjuster dans JArvIs.Core.Contracts
+- FeatureSchema et FeatureExtractor (18 caractéristiques, v1.1 14.3)
+- RiskModelTrainer : régression logistique et arbres, meilleur AUC sur le jeu or
+- MlScoreAdjuster (-15 à +15, 0 sans modèle) et NullScoreAdjuster
+- Lecture et écriture des fichiers JSONL d'exemples
+- Tests xUnit
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Bbdu8NKo1f3cSpKGPM15nm
+---
+ src/JArvIs.Core/Contracts/IScoreAdjuster.cs   |   9 ++
+ src/JArvIs.Learning/FeatureExtractor.cs       |  89 +++++++++++++++
+ src/JArvIs.Learning/FeatureSchema.cs          |  26 +++++
+ src/JArvIs.Learning/JArvIs.Learning.csproj    |   5 +
+ src/JArvIs.Learning/LearningPaths.cs          |  15 +++
+ src/JArvIs.Learning/MlScoreAdjuster.cs        |  87 ++++++++++++++
+ src/JArvIs.Learning/ModelMetrics.cs           |   7 ++
+ src/JArvIs.Learning/ModelTypes.cs             |  20 ++++
+ src/JArvIs.Learning/NullScoreAdjuster.cs      |  10 ++
+ src/JArvIs.Learning/RiskModelTrainer.cs       | 108 ++++++++++++++++++
+ src/JArvIs.Learning/ServiceRegistration.cs    |  21 +++-
+ src/JArvIs.Learning/TrainingExample.cs        |  58 ++++++++++
+ tests/JArvIs.Tests/JArvIs.Tests.csproj        |   1 +
+ .../Learning/FeatureExtractorTests.cs         |  84 ++++++++++++++
+ .../JArvIs.Tests/Learning/LearningTestData.cs |  46 ++++++++
+ .../Learning/RiskModelTrainerTests.cs         | 106 +++++++++++++++++
+ .../Learning/ScoreAdjusterTests.cs            |  68 +++++++++++
+ 17 files changed, 757 insertions(+), 3 deletions(-)
+ create mode 100644 src/JArvIs.Core/Contracts/IScoreAdjuster.cs
+ create mode 100644 src/JArvIs.Learning/FeatureExtractor.cs
+ create mode 100644 src/JArvIs.Learning/FeatureSchema.cs
+ create mode 100644 src/JArvIs.Learning/LearningPaths.cs
+ create mode 100644 src/JArvIs.Learning/MlScoreAdjuster.cs
+ create mode 100644 src/JArvIs.Learning/ModelMetrics.cs
+ create mode 100644 src/JArvIs.Learning/ModelTypes.cs
+ create mode 100644 src/JArvIs.Learning/NullScoreAdjuster.cs
+ create mode 100644 src/JArvIs.Learning/RiskModelTrainer.cs
+ create mode 100644 src/JArvIs.Learning/TrainingExample.cs
+ create mode 100644 tests/JArvIs.Tests/Learning/FeatureExtractorTests.cs
+ create mode 100644 tests/JArvIs.Tests/Learning/LearningTestData.cs
+ create mode 100644 tests/JArvIs.Tests/Learning/RiskModelTrainerTests.cs
+ create mode 100644 tests/JArvIs.Tests/Learning/ScoreAdjusterTests.cs
+
+diff --git a/src/JArvIs.Core/Contracts/IScoreAdjuster.cs b/src/JArvIs.Core/Contracts/IScoreAdjuster.cs
+new file mode 100644
+index 0000000..f5b4063
+--- /dev/null
++++ b/src/JArvIs.Core/Contracts/IScoreAdjuster.cs
+@@ -0,0 +1,9 @@
++using JArvIs.Core.Models;
++
++namespace JArvIs.Core.Contracts;
++
++public interface IScoreAdjuster
++{
++    // Ajustement entre -15 et +15, ou 0 si aucun modèle n'est disponible.
++    int Adjust(Incident incident, IReadOnlyList<Finding> findings, int currentScore);
++}
+diff --git a/src/JArvIs.Learning/FeatureExtractor.cs b/src/JArvIs.Learning/FeatureExtractor.cs
+new file mode 100644
+index 0000000..53753b1
+--- /dev/null
++++ b/src/JArvIs.Learning/FeatureExtractor.cs
+@@ -0,0 +1,89 @@
++using JArvIs.Core.Models;
++
++namespace JArvIs.Learning;
++
++/// <summary>IncidentReport (ou findings + événements) vers vecteur de caractéristiques. Déterministe, sans état.</summary>
++public static class FeatureExtractor
++{
++    public const string FromInternetRule = "D01-HEUR-FROM-INTERNET";
++    public const string UnsignedRule = "D01-HEUR-UNSIGNED";
++    public const string SignedRule = "D01-TRUST-MS-SIGNED";
++    public const string BadIpRule = "D09-REP-BAD-IP";
++
++    // Hypothèse à confirmer avec le Pilier C (D07) : clé de SecurityEvent.Data qui marque un appareil de confiance.
++    public const string TrustedUsbKey = "Trusted";
++
++    private static readonly string[] FileKinds = { "FileCreated", "FileModified", "FileRenamed" };
++
++    public static float[] Extract(IncidentReport report) => Extract(report.Findings, report.Events);
++
++    public static float[] Extract(IReadOnlyList<Finding> findings, IReadOnlyList<SecurityEvent>? events = null)
++    {
++        var v = new float[FeatureSchema.Count];
++        var modules = new HashSet<string>(StringComparer.Ordinal);
++        double maxConfidence = 0;
++        var maxSeverity = 0;
++
++        foreach (var f in findings)
++        {
++            var module = ModuleOf(f.RuleId);
++            modules.Add(module);
++
++            var index = ModuleIndex(module);
++            if (index >= 0) v[index]++;
++
++            maxSeverity = Math.Max(maxSeverity, (int)f.Severity);
++            maxConfidence = Math.Max(maxConfidence, f.Confidence);
++
++            if (f.RuleId == FromInternetRule) v[12] = 1;
++            if (f.RuleId == UnsignedRule) v[13] = 1;
++            if (module == "D03" || f.RuleId == BadIpRule) v[14] = 1;
++            if (f.RuleId == SignedRule) v[15] = 1;
++        }
++
++        v[9] = modules.Count;
++        v[10] = maxSeverity;
++        v[11] = (float)maxConfidence;
++
++        if (events is { Count: > 0 })
++        {
++            v[16] = FilesPerMinute(events);
++            v[17] = events.Any(IsTrustedUsb) ? 1 : 0;
++        }
++
++        return v;
++    }
++
++    private static string ModuleOf(string ruleId)
++    {
++        var dash = ruleId.IndexOf('-');
++        return dash > 0 ? ruleId[..dash] : ruleId;
++    }
++
++    // "D01" -> 0 ... "D09" -> 8 ; tout autre préfixe -> -1.
++    private static int ModuleIndex(string module)
++    {
++        if (module.Length == 3 && module[0] == 'D' && char.IsDigit(module[1]) && char.IsDigit(module[2]))
++        {
++            var n = (module[1] - '0') * 10 + (module[2] - '0');
++            if (n >= 1 && n <= FeatureSchema.ModuleCount) return n - 1;
++        }
++        return -1;
++    }
++
++    // Fichiers créés ou modifiés divisés par la durée en minutes (au moins 1 minute), plafonné à 1000.
++    private static float FilesPerMinute(IReadOnlyList<SecurityEvent> events)
++    {
++        var files = events.Where(e => FileKinds.Contains(e.Kind)).ToList();
++        if (files.Count == 0) return 0;
++
++        var span = files.Max(e => e.Timestamp) - files.Min(e => e.Timestamp);
++        var minutes = Math.Max(span.TotalMinutes, 1.0);
++        return (float)Math.Min(files.Count / minutes, 1000.0);
++    }
++
++    private static bool IsTrustedUsb(SecurityEvent e) =>
++        e.Source.StartsWith("D07", StringComparison.Ordinal)
++        && e.Data.TryGetValue(TrustedUsbKey, out var value)
++        && string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
++}
+diff --git a/src/JArvIs.Learning/FeatureSchema.cs b/src/JArvIs.Learning/FeatureSchema.cs
+new file mode 100644
+index 0000000..d4384f7
+--- /dev/null
++++ b/src/JArvIs.Learning/FeatureSchema.cs
+@@ -0,0 +1,26 @@
++namespace JArvIs.Learning;
++
++/// <summary>
++/// Schéma des caractéristiques (dossier v1.1, 14.3). FIGÉ en fin de Jour 3 : tout changement invalide
++/// les jeux déjà générés et s'écrit à l'annexe D. L'ordre ci-dessous est celui du vecteur.
++/// </summary>
++public static class FeatureSchema
++{
++    public const int ModuleCount = 9;   // D01 à D09
++    public const int Count = 18;
++
++    public static readonly IReadOnlyList<string> Names = new[]
++    {
++        "findings_d01", "findings_d02", "findings_d03", "findings_d04", "findings_d05",
++        "findings_d06", "findings_d07", "findings_d08", "findings_d09",
++        "distinct_modules",
++        "max_severity",           // 0 (Info) à 4 (Critical)
++        "max_confidence",         // 0.0 à 1.0
++        "has_from_internet",      // D01-HEUR-FROM-INTERNET
++        "has_unsigned",           // D01-HEUR-UNSIGNED
++        "has_network_or_bad_ip",  // finding D03-* ou D09-REP-BAD-IP
++        "has_valid_signature",    // D01-TRUST-MS-SIGNED (ajout v1.1)
++        "files_per_minute",       // fichiers créés ou modifiés par minute (ajout v1.1, D06)
++        "trusted_usb",            // appareil USB de confiance (ajout v1.1)
++    };
++}
+diff --git a/src/JArvIs.Learning/JArvIs.Learning.csproj b/src/JArvIs.Learning/JArvIs.Learning.csproj
+index 5acde65..b69bd5c 100644
+--- a/src/JArvIs.Learning/JArvIs.Learning.csproj
++++ b/src/JArvIs.Learning/JArvIs.Learning.csproj
+@@ -4,6 +4,11 @@
+     <ProjectReference Include="..\JArvIs.Core\JArvIs.Core.csproj" />
+   </ItemGroup>
+ 
++  <ItemGroup>
++    <PackageReference Include="Microsoft.ML" Version="5.0.0" />
++    <PackageReference Include="Microsoft.ML.FastTree" Version="5.0.0" />
++  </ItemGroup>
++
+   <PropertyGroup>
+     <TargetFramework>net10.0-windows</TargetFramework>
+     <ImplicitUsings>enable</ImplicitUsings>
+diff --git a/src/JArvIs.Learning/LearningPaths.cs b/src/JArvIs.Learning/LearningPaths.cs
+new file mode 100644
+index 0000000..30ab838
+--- /dev/null
++++ b/src/JArvIs.Learning/LearningPaths.cs
+@@ -0,0 +1,15 @@
++using JArvIs.Core.Paths;
++
++namespace JArvIs.Learning;
++
++/// <summary>Emplacements des données d'apprentissage (v1.1, 14.2) ; JArvIsPaths (Pilier A) reste inchangé.</summary>
++public static class LearningPaths
++{
++    public static string Data(JArvIsPaths paths) => Path.Combine(paths.Root, "data");
++    public static string Models(JArvIsPaths paths) => Path.Combine(paths.Root, "models");
++    public static string TrainFile(JArvIsPaths paths) => Path.Combine(Data(paths), "train.jsonl");
++    public static string GoldFile(JArvIsPaths paths) => Path.Combine(Data(paths), "gold.jsonl");
++
++    /// <summary>Modèle actif chargé par MlScoreAdjuster. T30 y copiera la version acceptée (risk.v&lt;N&gt;.zip).</summary>
++    public static string ActiveModel(JArvIsPaths paths) => Path.Combine(Models(paths), "risk.zip");
++}
+diff --git a/src/JArvIs.Learning/MlScoreAdjuster.cs b/src/JArvIs.Learning/MlScoreAdjuster.cs
+new file mode 100644
+index 0000000..49cf5d8
+--- /dev/null
++++ b/src/JArvIs.Learning/MlScoreAdjuster.cs
+@@ -0,0 +1,87 @@
++using JArvIs.Core.Contracts;
++using JArvIs.Core.Models;
++using Microsoft.Extensions.Logging;
++using Microsoft.ML;
++
++namespace JArvIs.Learning;
++
++/// <summary>
++/// Ajuste le score de -15 à +15 avec la probabilité de menace du modèle entraîné. Renvoie 0 si le modèle est
++/// absent ou illisible : le modèle nuance, il ne bloque jamais le service.
++/// </summary>
++public sealed class MlScoreAdjuster : IScoreAdjuster
++{
++    public const int MaxAdjustment = 15;
++
++    private readonly string _modelPath;
++    private readonly Func<IEnumerable<Guid>, IReadOnlyList<SecurityEvent>>? _eventLookup;
++    private readonly ILogger? _logger;
++    private readonly MLContext _ml = new(seed: 42);
++    private readonly object _gate = new();
++    private PredictionEngine<ModelInput, ModelPrediction>? _engine;
++
++    /// <param name="eventLookup">Retrouve les événements d'un incident (RecentEvents.GetMany) ; sans lui, les caractéristiques
++    /// issues des événements (fichiers par minute, USB de confiance) valent 0.</param>
++    public MlScoreAdjuster(string modelPath,
++        Func<IEnumerable<Guid>, IReadOnlyList<SecurityEvent>>? eventLookup = null, ILogger? logger = null)
++    {
++        _modelPath = modelPath;
++        _eventLookup = eventLookup;
++        _logger = logger;
++        Reload();
++    }
++
++    public bool HasModel
++    {
++        get { lock (_gate) return _engine is not null; }
++    }
++
++    /// <summary>(Re)charge le modèle depuis le disque, par exemple après un réentraînement accepté.</summary>
++    public void Reload()
++    {
++        PredictionEngine<ModelInput, ModelPrediction>? engine = null;
++        if (File.Exists(_modelPath))
++        {
++            try
++            {
++                var model = _ml.Model.Load(_modelPath, out _);
++                engine = _ml.Model.CreatePredictionEngine<ModelInput, ModelPrediction>(model);
++            }
++            catch (Exception ex)
++            {
++                _logger?.LogWarning(ex, "Modèle de risque illisible ({Path}) : aucun ajustement.", _modelPath);
++            }
++        }
++
++        lock (_gate) _engine = engine;
++    }
++
++    public int Adjust(Incident incident, IReadOnlyList<Finding> findings, int currentScore)
++    {
++        var events = _eventLookup?.Invoke(incident.EventIds);
++        var features = FeatureExtractor.Extract(findings, events);
++
++        lock (_gate)
++        {
++            if (_engine is null) return 0;
++            try
++            {
++                var p = _engine.Predict(new ModelInput { Features = features }).Probability;
++                return ToAdjustment(p);
++            }
++            catch (Exception ex)
++            {
++                _logger?.LogWarning(ex, "Prédiction impossible : aucun ajustement.");
++                return 0;
++            }
++        }
++    }
++
++    /// <summary>round((p - 0.5) x 30), borné à [-15, +15] ; une probabilité invalide donne 0.</summary>
++    public static int ToAdjustment(double probability)
++    {
++        if (double.IsNaN(probability) || double.IsInfinity(probability)) return 0;
++        var raw = (int)Math.Round((probability - 0.5) * 30, MidpointRounding.AwayFromZero);
++        return Math.Clamp(raw, -MaxAdjustment, MaxAdjustment);
++    }
++}
+diff --git a/src/JArvIs.Learning/ModelMetrics.cs b/src/JArvIs.Learning/ModelMetrics.cs
+new file mode 100644
+index 0000000..82ba250
+--- /dev/null
++++ b/src/JArvIs.Learning/ModelMetrics.cs
+@@ -0,0 +1,7 @@
++namespace JArvIs.Learning;
++
++/// <summary>Chiffres mesurés sur le jeu « or ». On les affiche tels quels, y compris les mauvais.</summary>
++public sealed record ModelMetrics(
++    string Algorithm, double Accuracy, double Precision, double Recall, double Auc,
++    int TruePositives, int FalsePositives, int TrueNegatives, int FalseNegatives,
++    int TrainCount, int GoldCount);
+diff --git a/src/JArvIs.Learning/ModelTypes.cs b/src/JArvIs.Learning/ModelTypes.cs
+new file mode 100644
+index 0000000..a7156d1
+--- /dev/null
++++ b/src/JArvIs.Learning/ModelTypes.cs
+@@ -0,0 +1,20 @@
++using Microsoft.ML.Data;
++
++namespace JArvIs.Learning;
++
++/// <summary>Ligne d'entrée ML.NET.</summary>
++public sealed class ModelInput
++{
++    [VectorType(FeatureSchema.Count)]
++    public float[] Features { get; set; } = new float[FeatureSchema.Count];
++
++    public bool Label { get; set; }
++}
++
++/// <summary>Sortie ML.NET : Probability est la probabilité que l'incident soit une vraie menace.</summary>
++public sealed class ModelPrediction
++{
++    public bool PredictedLabel { get; set; }
++    public float Probability { get; set; }
++    public float Score { get; set; }
++}
+diff --git a/src/JArvIs.Learning/NullScoreAdjuster.cs b/src/JArvIs.Learning/NullScoreAdjuster.cs
+new file mode 100644
+index 0000000..e71968c
+--- /dev/null
++++ b/src/JArvIs.Learning/NullScoreAdjuster.cs
+@@ -0,0 +1,10 @@
++using JArvIs.Core.Contracts;
++using JArvIs.Core.Models;
++
++namespace JArvIs.Learning;
++
++/// <summary>Modèle absent : aucun ajustement.</summary>
++public sealed class NullScoreAdjuster : IScoreAdjuster
++{
++    public int Adjust(Incident incident, IReadOnlyList<Finding> findings, int currentScore) => 0;
++}
+diff --git a/src/JArvIs.Learning/RiskModelTrainer.cs b/src/JArvIs.Learning/RiskModelTrainer.cs
+new file mode 100644
+index 0000000..ba56222
+--- /dev/null
++++ b/src/JArvIs.Learning/RiskModelTrainer.cs
+@@ -0,0 +1,108 @@
++using Microsoft.ML;
++
++namespace JArvIs.Learning;
++
++public sealed record TrainingOutcome(
++    ITransformer Model, DataViewSchema InputSchema, ModelMetrics Best, IReadOnlyList<ModelMetrics> All);
++
++/// <summary>
++/// Entraîne deux algorithmes (régression logistique et arbres), mesure l'AUC sur le jeu « or » et retient le meilleur
++/// (dossier v1.1, 14.5.1). Les garde-fous (taille minimale, refus d'un modèle moins bon, historique) sont ceux de T30.
++/// </summary>
++public sealed class RiskModelTrainer
++{
++    public const string LogisticRegression = "LbfgsLogisticRegression";
++    public const string FastTree = "FastTree";
++
++    private readonly MLContext _ml = new(seed: 42);
++
++    public TrainingOutcome Train(IReadOnlyList<TrainingExample> train, IReadOnlyList<TrainingExample> gold)
++    {
++        RequireBothClasses(train, "jeu d'entraînement");
++        RequireBothClasses(gold, "jeu or");
++
++        var trainData = ToDataView(train);
++        var goldData = ToDataView(gold);
++
++        var candidates = new (string Name, IEstimator<ITransformer> Pipeline)[]
++        {
++            (LogisticRegression, Normalize().Append(_ml.BinaryClassification.Trainers.LbfgsLogisticRegression())),
++            (FastTree, Normalize()
++                .Append(_ml.BinaryClassification.Trainers.FastTree(numberOfLeaves: 8, numberOfTrees: 50, minimumExampleCountPerLeaf: 5))
++                .Append(_ml.BinaryClassification.Calibrators.Platt())),
++        };
++
++        TrainingOutcome? best = null;
++        var all = new List<ModelMetrics>();
++        foreach (var (name, pipeline) in candidates)
++        {
++            var model = pipeline.Fit(trainData);
++            var metrics = Evaluate(name, model, goldData, train.Count, gold.Count);
++            all.Add(metrics);
++
++            // En cas d'égalité, on garde le premier (la régression logistique, plus simple à expliquer).
++            if (best is null || metrics.Auc > best.Best.Auc)
++                best = new TrainingOutcome(model, trainData.Schema, metrics, all);
++        }
++
++        return best! with { All = all };
++    }
++
++    public void Save(TrainingOutcome outcome, string path)
++    {
++        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
++        _ml.Model.Save(outcome.Model, outcome.InputSchema, path);
++    }
++
++    /// <summary>Découpe stratifiée (même proportion de chaque classe), déterministe pour une graine donnée.</summary>
++    public static (IReadOnlyList<TrainingExample> Train, IReadOnlyList<TrainingExample> Test) StratifiedSplit(
++        IReadOnlyList<TrainingExample> examples, double testFraction = 0.2, int seed = 42)
++    {
++        var rng = new Random(seed);
++        var train = new List<TrainingExample>();
++        var test = new List<TrainingExample>();
++
++        foreach (var group in new[] { examples.Where(e => e.Label).ToList(), examples.Where(e => !e.Label).ToList() })
++        {
++            var shuffled = group.OrderBy(_ => rng.Next()).ToList();
++            var testCount = (int)Math.Round(shuffled.Count * testFraction);
++            test.AddRange(shuffled.Take(testCount));
++            train.AddRange(shuffled.Skip(testCount));
++        }
++        return (train, test);
++    }
++
++    private IEstimator<ITransformer> Normalize() => _ml.Transforms.NormalizeMinMax("Features");
++
++    private IDataView ToDataView(IReadOnlyList<TrainingExample> examples) =>
++        _ml.Data.LoadFromEnumerable(examples.Select(e =>
++            new ModelInput { Features = e.Features.ToArray(), Label = e.Label }));
++
++    private ModelMetrics Evaluate(string name, ITransformer model, IDataView gold, int trainCount, int goldCount)
++    {
++        var scored = model.Transform(gold);
++        var auc = _ml.BinaryClassification.Evaluate(scored, labelColumnName: "Label").AreaUnderRocCurve;
++
++        var rows = _ml.Data.CreateEnumerable<ScoredRow>(scored, reuseRowObject: false).ToList();
++        int tp = rows.Count(r => r.Label && r.PredictedLabel);
++        int fp = rows.Count(r => !r.Label && r.PredictedLabel);
++        int tn = rows.Count(r => !r.Label && !r.PredictedLabel);
++        int fn = rows.Count(r => r.Label && !r.PredictedLabel);
++
++        double Ratio(int a, int b) => b == 0 ? 0 : (double)a / b;
++        return new ModelMetrics(name, Ratio(tp + tn, rows.Count), Ratio(tp, tp + fp), Ratio(tp, tp + fn), auc,
++            tp, fp, tn, fn, trainCount, goldCount);
++    }
++
++    private static void RequireBothClasses(IReadOnlyList<TrainingExample> examples, string what)
++    {
++        if (!examples.Any(e => e.Label) || !examples.Any(e => !e.Label))
++            throw new InvalidOperationException($"Le {what} doit contenir des exemples des deux classes (menace et normal).");
++    }
++
++    public sealed class ScoredRow
++    {
++        public bool Label { get; set; }
++        public bool PredictedLabel { get; set; }
++    }
++}
+diff --git a/src/JArvIs.Learning/ServiceRegistration.cs b/src/JArvIs.Learning/ServiceRegistration.cs
+index ae13650..f3b20e6 100644
+--- a/src/JArvIs.Learning/ServiceRegistration.cs
++++ b/src/JArvIs.Learning/ServiceRegistration.cs
+@@ -1,9 +1,24 @@
+-﻿using Microsoft.Extensions.DependencyInjection;
++using JArvIs.Core.Bus;
++using JArvIs.Core.Contracts;
++using JArvIs.Core.Models;
++using JArvIs.Core.Paths;
++using Microsoft.Extensions.DependencyInjection;
+ 
+ namespace JArvIs.Learning;
+ 
+ public static class ServiceRegistration
+ {
+-    // Pilier D : ajouter ici les enregistrements de JArvIs.Learning
+-    public static IServiceCollection AddJArvIsLearning(this IServiceCollection services) => services;
++    public static IServiceCollection AddJArvIsLearning(this IServiceCollection services)
++    {
++        services.AddSingleton<MlScoreAdjuster>(sp =>
++        {
++            var paths = sp.GetRequiredService<JArvIsPaths>();
++            var recent = sp.GetService<RecentEvents>();
++            Func<IEnumerable<Guid>, IReadOnlyList<SecurityEvent>>? lookup = null;
++            if (recent is not null) lookup = recent.GetMany;
++            return new MlScoreAdjuster(LearningPaths.ActiveModel(paths), lookup);
++        });
++        services.AddSingleton<IScoreAdjuster>(sp => sp.GetRequiredService<MlScoreAdjuster>());
++        return services;
++    }
+ }
+diff --git a/src/JArvIs.Learning/TrainingExample.cs b/src/JArvIs.Learning/TrainingExample.cs
+new file mode 100644
+index 0000000..506145d
+--- /dev/null
++++ b/src/JArvIs.Learning/TrainingExample.cs
+@@ -0,0 +1,58 @@
++using System.Text.Json;
++using System.Text.Json.Serialization;
++
++namespace JArvIs.Learning;
++
++/// <summary>Une ligne de train.jsonl ou gold.jsonl (dossier v1.1, 14.2).</summary>
++public sealed record TrainingExample(
++    IReadOnlyList<float> Features, bool Label, string Source = "synthetic", string? Scenario = null);
++
++public static class ExampleFile
++{
++    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
++
++    private sealed class Line
++    {
++        [JsonPropertyName("features")] public float[] Features { get; set; } = Array.Empty<float>();
++        [JsonPropertyName("label")] public int Label { get; set; }
++        [JsonPropertyName("source")] public string? Source { get; set; }
++        [JsonPropertyName("scenario")] public string? Scenario { get; set; }
++    }
++
++    public static IReadOnlyList<TrainingExample> Read(string path)
++    {
++        var result = new List<TrainingExample>();
++        var number = 0;
++        foreach (var raw in File.ReadLines(path))
++        {
++            number++;
++            if (string.IsNullOrWhiteSpace(raw)) continue;
++
++            var line = JsonSerializer.Deserialize<Line>(raw, Options)
++                       ?? throw new InvalidDataException($"{path}, ligne {number} : ligne vide ou illisible.");
++            if (line.Features.Length != FeatureSchema.Count)
++                throw new InvalidDataException(
++                    $"{path}, ligne {number} : {line.Features.Length} caractéristiques au lieu de {FeatureSchema.Count} " +
++                    "(le schéma a peut-être changé : régénérer le jeu).");
++            if (line.Label is not (0 or 1))
++                throw new InvalidDataException($"{path}, ligne {number} : label doit valoir 0 ou 1.");
++
++            result.Add(new TrainingExample(line.Features, line.Label == 1, line.Source ?? "synthetic", line.Scenario));
++        }
++        return result;
++    }
++
++    public static void Write(string path, IEnumerable<TrainingExample> examples)
++    {
++        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
++        var lines = examples.Select(e => JsonSerializer.Serialize(
++            new Line
++            {
++                Features = e.Features.ToArray(),
++                Label = e.Label ? 1 : 0,
++                Source = e.Source,
++                Scenario = e.Scenario
++            }, Options));
++        File.WriteAllLines(path, lines);
++    }
++}
+diff --git a/tests/JArvIs.Tests/JArvIs.Tests.csproj b/tests/JArvIs.Tests/JArvIs.Tests.csproj
+index 116cec3..239cb60 100644
+--- a/tests/JArvIs.Tests/JArvIs.Tests.csproj
++++ b/tests/JArvIs.Tests/JArvIs.Tests.csproj
+@@ -23,6 +23,7 @@
+     <ProjectReference Include="..\..\src\JArvIs.Decision\JArvIs.Decision.csproj" />
+     <ProjectReference Include="..\..\src\JArvIs.Detection\JArvIs.Detection.csproj" />
+     <ProjectReference Include="..\..\src\JArvIs.Intelligence\JArvIs.Intelligence.csproj" />
++    <ProjectReference Include="..\..\src\JArvIs.Learning\JArvIs.Learning.csproj" />
+     <ProjectReference Include="..\..\src\JArvIs.Response\JArvIs.Response.csproj" />
+     <ProjectReference Include="..\..\src\JArvIs.Sensors\JArvIs.Sensors.csproj" />
+     <ProjectReference Include="..\..\src\JArvIs.Service\JArvIs.Service.csproj" />
+diff --git a/tests/JArvIs.Tests/Learning/FeatureExtractorTests.cs b/tests/JArvIs.Tests/Learning/FeatureExtractorTests.cs
+new file mode 100644
+index 0000000..411e501
+--- /dev/null
++++ b/tests/JArvIs.Tests/Learning/FeatureExtractorTests.cs
+@@ -0,0 +1,84 @@
++using JArvIs.Core.Models;
++using JArvIs.Learning;
++using static JArvIs.Tests.Learning.LearningTestData;
++
++namespace JArvIs.Tests.Learning;
++
++public class FeatureExtractorTests
++{
++    [Fact]
++    public void Le_schema_declare_autant_de_noms_que_de_caracteristiques()
++    {
++        Assert.Equal(FeatureSchema.Count, FeatureSchema.Names.Count);
++        Assert.Equal(FeatureSchema.Count, FeatureExtractor.Extract(Array.Empty<Finding>()).Length);
++    }
++
++    [Fact]
++    public void Memes_findings_meme_vecteur()
++    {
++        var findings = new[] { F("D01-YARA-EICAR", Severity.Critical, 0.95), F("D02-PROC-X", Severity.Low, 0.4) };
++        Assert.Equal(FeatureExtractor.Extract(findings), FeatureExtractor.Extract(findings));
++    }
++
++    [Fact]
++    public void Aucun_finding_donne_un_vecteur_nul()
++    {
++        Assert.All(FeatureExtractor.Extract(Array.Empty<Finding>()), x => Assert.Equal(0f, x));
++    }
++
++    [Fact]
++    public void Compte_par_module_gravite_et_confiance_maximales()
++    {
++        var v = FeatureExtractor.Extract(new[]
++        {
++            F("D01-A", Severity.High, 0.6), F("D01-B", Severity.Critical, 0.95), F("D06-MASS-MODIFY", Severity.Medium, 0.7),
++        });
++
++        Assert.Equal(2f, v[0]);    // D01
++        Assert.Equal(1f, v[5]);    // D06
++        Assert.Equal(2f, v[9]);    // modules distincts
++        Assert.Equal(4f, v[10]);   // Critical
++        Assert.Equal(0.95f, v[11], 3);
++    }
++
++    [Fact]
++    public void Detecte_les_drapeaux_de_regles()
++    {
++        var v = FeatureExtractor.Extract(new[]
++        {
++            F("D01-HEUR-FROM-INTERNET"), F("D01-HEUR-UNSIGNED"), F("D09-REP-BAD-IP"), F("D01-TRUST-MS-SIGNED"),
++        });
++
++        Assert.Equal(1f, v[12]);
++        Assert.Equal(1f, v[13]);
++        Assert.Equal(1f, v[14]);
++        Assert.Equal(1f, v[15]);
++    }
++
++    [Fact]
++    public void Un_finding_D03_leve_le_drapeau_reseau()
++    {
++        Assert.Equal(1f, FeatureExtractor.Extract(new[] { F("D03-NET-SUSPECT") })[14]);
++    }
++
++    [Fact]
++    public void Fichiers_par_minute_et_usb_de_confiance_viennent_des_evenements()
++    {
++        var t0 = DateTimeOffset.UtcNow;
++        var events = Enumerable.Range(0, 120).Select(i => Ev("FileModified", t0.AddMilliseconds(i * 100))).ToList();
++        events.Add(Ev("DeviceConnected", t0, "D07.Usb", new Dictionary<string, string> { ["Trusted"] = "true" }));
++
++        var v = FeatureExtractor.Extract(new[] { F("D06-MASS-MODIFY") }, events);
++
++        Assert.Equal(120f, v[16], 1);   // 120 fichiers en 12 s, durée comptée pour 1 minute
++        Assert.Equal(1f, v[17]);
++    }
++
++    [Fact]
++    public void Sans_evenements_les_caracteristiques_d_evenements_valent_zero()
++    {
++        var v = FeatureExtractor.Extract(new[] { F("D06-MASS-MODIFY") });
++        Assert.Equal(0f, v[16]);
++        Assert.Equal(0f, v[17]);
++    }
++}
+diff --git a/tests/JArvIs.Tests/Learning/LearningTestData.cs b/tests/JArvIs.Tests/Learning/LearningTestData.cs
+new file mode 100644
+index 0000000..b02f39c
+--- /dev/null
++++ b/tests/JArvIs.Tests/Learning/LearningTestData.cs
+@@ -0,0 +1,46 @@
++using JArvIs.Core.Models;
++using JArvIs.Learning;
++
++namespace JArvIs.Tests.Learning;
++
++internal static class LearningTestData
++{
++    public static Finding F(string ruleId, Severity severity = Severity.Medium, double confidence = 0.8) =>
++        new(Guid.NewGuid(), Guid.NewGuid(), ruleId, severity, confidence, "test");
++
++    public static Incident Inc(params Guid[] eventIds) =>
++        new(Guid.NewGuid(), DateTimeOffset.UtcNow, eventIds, Array.Empty<Guid>(), null, null);
++
++    public static SecurityEvent Ev(string kind, DateTimeOffset at, string source = "D02.File",
++        IReadOnlyDictionary<string, string>? data = null) =>
++        new(Guid.NewGuid(), at, source, kind, null, null, null, data ?? new Dictionary<string, string>());
++
++    /// <summary>Jeu fabriqué par profils, graine fixe : les menaces cumulent des findings graves, les normaux très peu.</summary>
++    public static List<TrainingExample> Synthetic(int perClass, int seed)
++    {
++        var rng = new Random(seed);
++        var list = new List<TrainingExample>();
++        for (var i = 0; i < perClass; i++)
++        {
++            var threat = new float[FeatureSchema.Count];
++            threat[0] = rng.Next(1, 4);
++            threat[2] = rng.Next(0, 3);
++            threat[9] = rng.Next(2, 5);
++            threat[10] = rng.Next(3, 5);
++            threat[11] = (float)(0.7 + rng.NextDouble() * 0.3);
++            threat[12] = rng.Next(0, 2);
++            threat[13] = 1;
++            threat[14] = rng.Next(0, 2);
++            list.Add(new TrainingExample(threat, true));
++
++            var normal = new float[FeatureSchema.Count];
++            normal[0] = rng.Next(0, 2);
++            normal[9] = rng.Next(0, 2);
++            normal[10] = rng.Next(0, 3);
++            normal[11] = (float)(rng.NextDouble() * 0.6);
++            normal[15] = rng.Next(0, 2);
++            list.Add(new TrainingExample(normal, false));
++        }
++        return list;
++    }
++}
+diff --git a/tests/JArvIs.Tests/Learning/RiskModelTrainerTests.cs b/tests/JArvIs.Tests/Learning/RiskModelTrainerTests.cs
+new file mode 100644
+index 0000000..b15522b
+--- /dev/null
++++ b/tests/JArvIs.Tests/Learning/RiskModelTrainerTests.cs
+@@ -0,0 +1,106 @@
++using JArvIs.Core.Models;
++using JArvIs.Learning;
++using static JArvIs.Tests.Learning.LearningTestData;
++
++namespace JArvIs.Tests.Learning;
++
++public class RiskModelTrainerTests : IDisposable
++{
++    private readonly string _dir = Path.Combine(Path.GetTempPath(), "jarvis-learning-" + Guid.NewGuid());
++
++    public RiskModelTrainerTests() => Directory.CreateDirectory(_dir);
++    public void Dispose() => Directory.Delete(_dir, recursive: true);
++
++    [Fact]
++    public void Entraine_les_deux_algorithmes_et_retient_le_meilleur_AUC()
++    {
++        var (train, gold) = RiskModelTrainer.StratifiedSplit(Synthetic(100, seed: 1));
++        var outcome = new RiskModelTrainer().Train(train, gold);
++
++        Assert.Equal(2, outcome.All.Count);
++        Assert.Contains(outcome.All, m => m.Algorithm == RiskModelTrainer.LogisticRegression);
++        Assert.Contains(outcome.All, m => m.Algorithm == RiskModelTrainer.FastTree);
++        Assert.Equal(outcome.All.Max(m => m.Auc), outcome.Best.Auc);
++        Assert.True(outcome.Best.Auc > 0.9, $"AUC trop bas : {outcome.Best.Auc}");
++        Assert.Equal(gold.Count, outcome.Best.TruePositives + outcome.Best.FalsePositives
++            + outcome.Best.TrueNegatives + outcome.Best.FalseNegatives);
++    }
++
++    [Fact]
++    public void Le_modele_sauvegarde_puis_charge_ajuste_dans_le_bon_sens()
++    {
++        var (train, gold) = RiskModelTrainer.StratifiedSplit(Synthetic(100, seed: 2));
++        var trainer = new RiskModelTrainer();
++        var path = Path.Combine(_dir, "models", "risk.zip");
++        trainer.Save(trainer.Train(train, gold), path);
++
++        var adjuster = new MlScoreAdjuster(path);
++        Assert.True(adjuster.HasModel);
++
++        var threat = new[]
++        {
++            F("D01-YARA-EICAR", Severity.Critical, 0.95), F("D01-HEUR-UNSIGNED", Severity.Medium, 0.9),
++            F("D02-PROC-X", Severity.High, 0.9),
++        };
++        var benign = new[] { F("D01-TRUST-MS-SIGNED", Severity.Info, 0.2) };
++
++        var up = adjuster.Adjust(Inc(), threat, 60);
++        var down = adjuster.Adjust(Inc(), benign, 60);
++
++        Assert.InRange(up, 1, 15);
++        Assert.InRange(down, -15, -1);
++    }
++
++    [Fact]
++    public void Entrainement_deterministe_pour_la_meme_graine()
++    {
++        var (train, gold) = RiskModelTrainer.StratifiedSplit(Synthetic(80, seed: 3));
++        var a = new RiskModelTrainer().Train(train, gold).Best;
++        var b = new RiskModelTrainer().Train(train, gold).Best;
++        Assert.Equal(a.Auc, b.Auc, 3);
++        Assert.Equal(a.Algorithm, b.Algorithm);
++    }
++
++    [Fact]
++    public void Un_jeu_sans_une_des_deux_classes_est_refuse_avec_un_message_clair()
++    {
++        var onlyThreats = Synthetic(20, seed: 4).Where(e => e.Label).ToList();
++        var gold = Synthetic(10, seed: 5);
++        var ex = Assert.Throws<InvalidOperationException>(() => new RiskModelTrainer().Train(onlyThreats, gold));
++        Assert.Contains("deux classes", ex.Message);
++    }
++
++    [Fact]
++    public void Decoupe_stratifiee_garde_les_proportions_et_ne_perd_rien()
++    {
++        var all = Synthetic(50, seed: 6);
++        var (train, test) = RiskModelTrainer.StratifiedSplit(all);
++
++        Assert.Equal(all.Count, train.Count + test.Count);
++        Assert.Equal(20, test.Count);
++        Assert.Equal(10, test.Count(e => e.Label));
++    }
++
++    [Fact]
++    public void Fichier_jsonl_ecrit_puis_relu_donne_les_memes_exemples()
++    {
++        var path = Path.Combine(_dir, "data", "train.jsonl");
++        var examples = Synthetic(5, seed: 7);
++        ExampleFile.Write(path, examples);
++
++        var back = ExampleFile.Read(path);
++
++        Assert.Equal(examples.Count, back.Count);
++        Assert.Equal(examples[0].Features, back[0].Features);
++        Assert.Equal(examples[0].Label, back[0].Label);
++    }
++
++    [Fact]
++    public void Fichier_jsonl_avec_un_mauvais_nombre_de_caracteristiques_est_refuse()
++    {
++        var path = Path.Combine(_dir, "bad.jsonl");
++        File.WriteAllText(path, "{\"features\":[1,2,3],\"label\":1}\n");
++        var ex = Assert.Throws<InvalidDataException>(() => ExampleFile.Read(path));
++        Assert.Contains("schéma", ex.Message);
++    }
++}
+diff --git a/tests/JArvIs.Tests/Learning/ScoreAdjusterTests.cs b/tests/JArvIs.Tests/Learning/ScoreAdjusterTests.cs
+new file mode 100644
+index 0000000..b1128f3
+--- /dev/null
++++ b/tests/JArvIs.Tests/Learning/ScoreAdjusterTests.cs
+@@ -0,0 +1,68 @@
++using JArvIs.Core.Models;
++using JArvIs.Learning;
++using static JArvIs.Tests.Learning.LearningTestData;
++
++namespace JArvIs.Tests.Learning;
++
++public class ScoreAdjusterTests
++{
++    [Fact]
++    public void NullScoreAdjuster_renvoie_zero()
++    {
++        Assert.Equal(0, new NullScoreAdjuster().Adjust(Inc(), new[] { F("D01-X") }, 60));
++    }
++
++    [Fact]
++    public void MlScoreAdjuster_sans_fichier_modele_renvoie_zero()
++    {
++        var adjuster = new MlScoreAdjuster(Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".zip"));
++        Assert.False(adjuster.HasModel);
++        Assert.Equal(0, adjuster.Adjust(Inc(), new[] { F("D01-X", Severity.Critical, 0.99) }, 60));
++    }
++
++    [Fact]
++    public void MlScoreAdjuster_avec_fichier_illisible_renvoie_zero()
++    {
++        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".zip");
++        File.WriteAllText(path, "ceci n'est pas un modèle");
++        try
++        {
++            var adjuster = new MlScoreAdjuster(path);
++            Assert.False(adjuster.HasModel);
++            Assert.Equal(0, adjuster.Adjust(Inc(), new[] { F("D01-X") }, 60));
++        }
++        finally { File.Delete(path); }
++    }
++
++    [Theory]
++    [InlineData(0.0, -15)]
++    [InlineData(0.5, 0)]
++    [InlineData(1.0, 15)]
++    [InlineData(0.7, 6)]
++    [InlineData(0.3, -6)]
++    public void Ajustement_suit_la_formule_du_dossier(double p, int expected)
++    {
++        Assert.Equal(expected, MlScoreAdjuster.ToAdjustment(p));
++    }
++
++    [Theory]
++    [InlineData(-5.0)]
++    [InlineData(-0.01)]
++    [InlineData(1.01)]
++    [InlineData(42.0)]
++    [InlineData(double.PositiveInfinity)]
++    [InlineData(double.NegativeInfinity)]
++    [InlineData(double.NaN)]
++    public void Ajustement_reste_entre_moins_15_et_plus_15_quelle_que_soit_la_probabilite(double p)
++    {
++        var adjustment = MlScoreAdjuster.ToAdjustment(p);
++        Assert.InRange(adjustment, -15, 15);
++    }
++
++    [Fact]
++    public void Balayage_de_0_a_1_reste_dans_les_bornes()
++    {
++        for (var i = 0; i <= 1000; i++)
++            Assert.InRange(MlScoreAdjuster.ToAdjustment(i / 1000.0), -15, 15);
++    }
++}
+-- 
+2.43.0
+

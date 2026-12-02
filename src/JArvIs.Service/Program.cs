@@ -53,6 +53,7 @@ builder.Services.AddHostedService<DecisionWorker>();
 builder.Services.AddHostedService<ResponseWorker>();
 builder.Services.AddHostedService<IpcServer>();
 builder.Services.AddHostedService<MaintenanceWorker>();
+builder.Services.AddHostedService<LlmWarmupWorker>();
 
 var host = builder.Build();
 var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("JArvIs.Service");

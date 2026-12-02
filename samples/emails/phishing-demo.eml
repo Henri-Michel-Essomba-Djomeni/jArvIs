@@ -1,0 +1,36 @@
+Return-Path: <bounce@mailer-douteux.example>
+Authentication-Results: mx.jarvis-lab.example; spf=fail smtp.mailfrom=mailer-douteux.example; dkim=fail; dmarc=fail
+Received: from mailer-douteux.example (mailer-douteux.example [192.0.2.10]) by mx.jarvis-lab.example; Sat, 28 Nov 2026 09:00:00 +0100
+From: "Support Banque Exemple" <support@banque-exemple.example>
+Reply-To: <aide@secure-banque-verif.example>
+To: etudiant@jarvis-lab.example
+Subject: URGENT - Votre compte est suspendu
+Date: Sat, 28 Nov 2026 09:00:00 +0100
+Message-ID: <phishing-demo-001@mailer-douteux.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="jarvis-boundary-001"
+
+--jarvis-boundary-001
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html>
+<body>
+<p>Bonjour,</p>
+<p><b>URGENT</b> : votre compte est suspendu. Action requise immédiatement.</p>
+<p>Vérifiez votre mot de passe en vous connectant ici :
+<a href="http://secure-banque-verif.example/login">https://www.banque-exemple.example/connexion</a></p>
+<p>Votre facture est en pièce jointe.</p>
+<p>Le support client</p>
+</body>
+</html>
+
+--jarvis-boundary-001
+Content-Type: application/octet-stream; name="facture.pdf.exe"
+Content-Disposition: attachment; filename="facture.pdf.exe"
+Content-Transfer-Encoding: base64
+
+RklDSElFUiBERSBURVNUIElOT0ZGRU5TSUYgLSBwcm9qZXQgakFydklzIC0gbmUgZmFpdCByaWVu
+Lg0K
+
+--jarvis-boundary-001--
