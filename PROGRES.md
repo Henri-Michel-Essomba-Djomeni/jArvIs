@@ -19,8 +19,9 @@ Dernière mise à jour : 01/12/2026. Source de vérité du travail ; `jArvIs_sui
 `IncidentOpened`/`IncidentUpdated`/`ActionExecuted`/`ConfirmationRequired`/`StatusChanged`, preuves
 `Logs\evidence\<incidentId>.json` (rapport complet + SHA-256 du document et des fichiers), cibles fichier,
 processus (`pid:<n>;start:<date>`, via `SystemProcessStartTimeProvider`) et IP (`RecentEvents`, `ConnectionOpened`).
-`UserDecision` approuvée : mêmes actions avec `ConfirmedByUser=true`, plus `TerminateProcess` si demandé ; refusée :
-confirmation `refused`, incident `dismissed` (faux positif), feedback `false_positive`.
+   - `UserDecision { incidentId, approved, terminateProcess? }` (administrateur) : approuvé, mêmes actions avec
+     `ConfirmedByUser=true` (et TerminateProcess si `terminateProcess`) + ligne `confirmed_threat` dans `feedback` ;
+     refusé, statut `refused`, incident `dismissed`, ligne `false_positive` (dossier 11.7 et 14.6). Réponse : liste d'`ActionResult`.
 **Règle `StatusChanged` validée par Essomba** : Protégé = aucun incident actif ; Menace = au moins un score ≥ 70 ;
 sinon Attention (score < 70 ou confirmation en attente) ; notification seulement quand l'état change.
 **Validé le 01/12/2026** : 107 tests Service+Response verts en 25 s ; build solution 0 avertissement ; suite complète
@@ -28,10 +29,9 @@ verte (664 réussis, 1 ignoré attendu, 2 min 04). Correctifs confirmés : tampo
 délai d'envoi dans `IpcBroadcaster`, `Timeout` sur les tests IPC.
 
 ## À faire, dans l'ordre
-1. `CorrelationWorker` (13.5). **BLOQUÉ PAR T27 `feature/intel-correlation` (Raïssa)** : corrélateur optionnel, test avec faux.
-   Le test D08 `CorrelationTests` est ignoré tant que le corrélateur manque.
+1. **Fusionner les PR T10 et T40** (Essomba) : `feature/service-debug-injection` et `feature/decision-ajustement-modele` sont vertes, pas encore fusionnées. Le `CorrelationWorker` (13.5, commit `6044e1f`) est déjà sur la branche T10 ; T27 `feature/intel-correlation` est maintenant fusionné dans `develop`.
 2. T11 `feature/tests-scenarios-demo` (Jour 6) : scénarios S1 à S10, dont S10 (faux positif, mode Assistance) pour A.
-   Dépend de toutes les branches.
+   **Dépend de toutes les branches.**
 
 ## T40 `feature/decision-ajustement-modele` (terminé, pas encore fusionné)
 - Commit `68c73c5` : `DecisionEngine` applique `IScoreAdjuster` après le score du `RiskScorer` (`clamp(score + ajustement, 0, 100)`,
@@ -50,8 +50,8 @@ ligne T41 au suivi.
 
 ## Dépendances (état de `origin/develop` au 01/12/2026)
 Fusionnées : `feature/d10-reponse-retour-arriere` (T09), `feature/d11-conseils-ami`, toutes les branches D01 à D03,
-D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`.
-**Non fusionnées** : `feature/intel-correlation` (T27, bloque l'étape 1), `feature/learning-modele-score` (T29, artefacts présents dans develop),
+D06 à D09, `feature/service-hote-windows`, `feature/decision-score-risque`, `feature/tools-*`, `feature/intel-correlation` (T27).
+**Non fusionnées** : `feature/learning-modele-score` (T29, artefacts présents dans develop),
 `feature/d04-analyse-email`, `feature/d05-protection-web`, `feature/ui-shell-wpf`, `feature/ui-tableau-bord`,
 `feature/tools-modeltrainer`, `feature/d12-recuperation-compte`, `feature/service-debug-injection`, `feature/decision-ajustement-modele` (courante).
 
