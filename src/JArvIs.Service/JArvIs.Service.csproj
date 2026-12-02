@@ -15,10 +15,10 @@
   <ItemGroup>
     <ProjectReference Include="..\JArvIs.Core\JArvIs.Core.csproj" />
     <ProjectReference Include="..\JArvIs.Sensors\JArvIs.Sensors.csproj" />
-    <ProjectReference Include="..\JArvIs.Detection\JArvIs.Detection.csproj" />
     <ProjectReference Include="..\JArvIs.Intelligence\JArvIs.Intelligence.csproj" />
     <ProjectReference Include="..\JArvIs.Decision\JArvIs.Decision.csproj" />
     <ProjectReference Include="..\JArvIs.Response\JArvIs.Response.csproj" />
     <ProjectReference Include="..\JArvIs.Learning\JArvIs.Learning.csproj" />
+    <ProjectReference Include="..\JArvIs.Detection\JArvIs.Detection.csproj" />
   </ItemGroup>
 </Project>
